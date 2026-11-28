@@ -9,7 +9,10 @@ class ValidationError extends Error {
 const MOTOR_TYPES = ['Matic', 'Moped', 'Sport'];
 const CRITERIA_TYPES = ['benefit', 'cost'];
 const CRITERIA_KEYS = ['harga', 'tangki', 'cc'];
-const MOTOR_FIELDS = ['id', 'nama', 'tipe', 'harga', 'tangki', 'cc'];
+const USER_ROLES = ['admin', 'user', 'viewer'];
+const USERNAME_PATTERN = /^[a-z0-9_]{3,32}$/;
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const MOTOR_FIELDS = ['kode', 'nama', 'tipe', 'harga', 'tangki', 'cc', 'isShared'];
 const KRITERIA_FIELDS = ['id', 'label', 'key', 'type', 'bobot'];
 
 function rejectUnknownFields(payload, allowed, label) {
@@ -49,11 +52,14 @@ function validateMotorInput(payload, { partial = false } = {}) {
   if (partial && !Object.keys(payload).length) {
     throw new ValidationError('Tidak ada field motor yang diperbarui');
   }
+  if (partial && Object.hasOwn(payload, 'isShared')) {
+    throw new ValidationError('Scope motor tidak dapat diubah melalui update');
+  }
 
   const result = {};
 
-  if (!partial || Object.hasOwn(payload, 'id')) {
-    result.id = requiredText(payload.id, 'Field id');
+  if (!partial || Object.hasOwn(payload, 'kode')) {
+    result.kode = requiredText(payload.kode, 'Field kode');
   }
   if (!partial || Object.hasOwn(payload, 'nama')) {
     result.nama = requiredText(payload.nama, 'Field nama');
@@ -78,6 +84,12 @@ function validateMotorInput(payload, { partial = false } = {}) {
     if (!Number.isInteger(result.cc) || result.cc > 2147483647) {
       throw new ValidationError('CC harus berupa bilangan bulat yang valid');
     }
+  }
+  if (!partial && Object.hasOwn(payload, 'isShared')) {
+    if (typeof payload.isShared !== 'boolean') {
+      throw new ValidationError('isShared harus berupa boolean');
+    }
+    result.isShared = payload.isShared;
   }
 
   return result;
@@ -131,10 +143,10 @@ function validateCriteriaRelationship(key, type) {
 
 function validateSawIds(ids) {
   if (ids == null) return [];
-  if (!Array.isArray(ids) || ids.some((id) => typeof id !== 'string' || !id.trim())) {
-    throw new ValidationError('Field ids harus berupa array string');
+  if (!Array.isArray(ids) || ids.some((id) => typeof id !== 'string' || !UUID_PATTERN.test(id))) {
+    throw new ValidationError('Field ids harus berupa array UUID motor');
   }
-  return [...new Set(ids.map((id) => id.trim()))];
+  return [...new Set(ids)];
 }
 
 function validateBobotOverride(bobot, kriteriaList) {
@@ -159,6 +171,85 @@ function validateBobotOverride(bobot, kriteriaList) {
   return result;
 }
 
+function normalizeUsername(value) {
+  const username = requiredText(value, 'Username').toLowerCase();
+  if (!USERNAME_PATTERN.test(username)) {
+    throw new ValidationError('Username harus 3-32 karakter dan hanya huruf kecil, angka, atau underscore');
+  }
+  return username;
+}
+
+function validatePassword(value, label = 'Password') {
+  if (typeof value !== 'string' || value.length < 10 || value.length > 128) {
+    throw new ValidationError(`${label} harus 10-128 karakter`);
+  }
+  return value;
+}
+
+function validateRegistrationInput(payload) {
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
+    throw new ValidationError('Body registrasi harus berupa object');
+  }
+  rejectUnknownFields(payload, ['username', 'password'], 'registrasi');
+  return {
+    username: normalizeUsername(payload.username),
+    password: validatePassword(payload.password),
+  };
+}
+
+function validateCreateUserInput(payload) {
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
+    throw new ValidationError('Body user harus berupa object');
+  }
+  rejectUnknownFields(payload, ['username', 'password', 'role'], 'user');
+  const role = payload.role || 'user';
+  if (!USER_ROLES.includes(role)) {
+    throw new ValidationError('Role harus admin, user, atau viewer');
+  }
+  return {
+    username: normalizeUsername(payload.username),
+    password: validatePassword(payload.password),
+    role,
+  };
+}
+
+function validateUpdateUserInput(payload) {
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
+    throw new ValidationError('Body user harus berupa object');
+  }
+  rejectUnknownFields(payload, ['username', 'role', 'isActive'], 'user');
+  if (!Object.keys(payload).length) {
+    throw new ValidationError('Tidak ada field user yang diperbarui');
+  }
+
+  const result = {};
+  if (Object.hasOwn(payload, 'username')) result.username = normalizeUsername(payload.username);
+  if (Object.hasOwn(payload, 'role')) {
+    if (!USER_ROLES.includes(payload.role)) {
+      throw new ValidationError('Role harus admin, user, atau viewer');
+    }
+    result.role = payload.role;
+  }
+  if (Object.hasOwn(payload, 'isActive')) {
+    if (typeof payload.isActive !== 'boolean') {
+      throw new ValidationError('isActive harus berupa boolean');
+    }
+    result.is_active = payload.isActive;
+  }
+  return result;
+}
+
+function validatePasswordChangeInput(payload) {
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
+    throw new ValidationError('Body password harus berupa object');
+  }
+  rejectUnknownFields(payload, ['currentPassword', 'newPassword'], 'password');
+  return {
+    currentPassword: validatePassword(payload.currentPassword, 'Password lama'),
+    newPassword: validatePassword(payload.newPassword, 'Password baru'),
+  };
+}
+
 module.exports = {
   ValidationError,
   validateMotorInput,
@@ -166,4 +257,10 @@ module.exports = {
   validateCriteriaRelationship,
   validateSawIds,
   validateBobotOverride,
+  validateRegistrationInput,
+  normalizeUsername,
+  validateCreateUserInput,
+  validateUpdateUserInput,
+  validatePasswordChangeInput,
+  validatePassword,
 };

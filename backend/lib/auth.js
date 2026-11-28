@@ -1,38 +1,19 @@
 const bcrypt = require('bcryptjs');
-const jwt = require('jsonwebtoken');
 const crypto = require('crypto');
 
 const AUTH_COOKIE = 'sawmoto_admin';
 const CSRF_COOKIE = 'sawmoto_csrf';
-const TOKEN_TTL = '8h';
 
-function getAuthConfig() {
-  const username = process.env.ADMIN_USERNAME;
-  const passwordHash = process.env.ADMIN_PASSWORD_HASH;
-  const jwtSecret = process.env.JWT_SECRET;
-
-  if (!username || !passwordHash || !jwtSecret) {
-    throw new Error('ADMIN_USERNAME, ADMIN_PASSWORD_HASH, dan JWT_SECRET wajib diatur');
-  }
-  if (jwtSecret.length < 32) {
-    throw new Error('JWT_SECRET minimal 32 karakter');
-  }
-
-  return { username, passwordHash, jwtSecret };
+function generateToken() {
+  return crypto.randomBytes(32).toString('hex');
 }
 
-function createAuthToken(username) {
-  const { jwtSecret } = getAuthConfig();
-  return jwt.sign({ sub: username, role: 'admin' }, jwtSecret, { expiresIn: TOKEN_TTL });
+function hashToken(token) {
+  return crypto.createHash('sha256').update(token).digest('hex');
 }
 
-function verifyAuthToken(token) {
-  const { jwtSecret, username } = getAuthConfig();
-  const payload = jwt.verify(token, jwtSecret);
-  if (payload.sub !== username || payload.role !== 'admin') {
-    throw new Error('Token admin tidak valid');
-  }
-  return payload;
+async function hashPassword(password) {
+  return bcrypt.hash(password, 12);
 }
 
 async function verifyPassword(password, passwordHash) {
@@ -56,10 +37,6 @@ function csrfCookieOptions() {
   };
 }
 
-function createCsrfToken() {
-  return crypto.randomBytes(32).toString('hex');
-}
-
 function safeEqual(left, right) {
   if (typeof left !== 'string' || typeof right !== 'string') return false;
   const leftBuffer = Buffer.from(left);
@@ -67,15 +44,20 @@ function safeEqual(left, right) {
   return leftBuffer.length === rightBuffer.length && crypto.timingSafeEqual(leftBuffer, rightBuffer);
 }
 
+function sessionExpiry() {
+  const hours = Number(process.env.SESSION_TTL_HOURS || 8);
+  return new Date(Date.now() + hours * 60 * 60 * 1000);
+}
+
 module.exports = {
   AUTH_COOKIE,
   CSRF_COOKIE,
-  getAuthConfig,
-  createAuthToken,
-  verifyAuthToken,
+  generateToken,
+  hashToken,
+  hashPassword,
   verifyPassword,
   cookieOptions,
   csrfCookieOptions,
-  createCsrfToken,
   safeEqual,
+  sessionExpiry,
 };

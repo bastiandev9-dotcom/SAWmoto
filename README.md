@@ -2,78 +2,113 @@
 
 Sistem pendukung keputusan pemilihan motor Honda menggunakan metode SAW (Simple Additive Weighting).
 
-## Komponen
+**Stack:** Express + PostgreSQL 17 (backend), Next.js 16 + TypeScript (frontend).
 
-- `backend/`: Express API, engine SAW, repository PostgreSQL, migrasi, dan seed.
-- `nextjs-frontend/`: Next.js App Router untuk data motor, kalkulator, ranking, chart, dan PDF.
-- `docker-compose.yml`: PostgreSQL 16 lokal sebagai alternatif.
-- `.local/postgres`: cluster PostgreSQL 17 khusus SAWmoto, tidak di-commit.
-- `PERBAIKAN_DAN_MIGRASI_POSTGRESQL.md`: rencana perbaikan dan migrasi MongoDB ke PostgreSQL.
+## Struktur
 
-## Quick Start
+- `backend/` — REST API, engine SAW, migrasi, seed, dan autentikasi.
+- `nextjs-frontend/` — UI App Router: data motor, kalkulator, dan ranking.
+- `database/` — bootstrap SQL, dokumentasi, dan backup (tidak di-commit).
 
-### 1. Database lokal khusus SAWmoto
+## Prasyarat
 
-Inisialisasi hanya sekali dari root project:
+- Windows dengan PowerShell.
+- Node.js **20.19+** dan npm.
+- PostgreSQL 17 terpasang sebagai service `postgresql-x64-17`.
+- `psql` tersedia di PATH (jika tidak, pakai `C:\Program Files\PostgreSQL\17\bin\psql.exe`).
 
-```bash
-cd backend
-npm run db:init -- -Password "sawmoto_local"
+## Setup Pertama Kali
+
+Jalankan langkah 1 di PowerShell **sebagai Administrator**, sisanya di PowerShell biasa.
+
+### 1. Nyalakan PostgreSQL
+
+```powershell
+Set-Service -Name postgresql-x64-17 -StartupType Automatic
+Start-Service -Name postgresql-x64-17
+pg_isready -h localhost -p 5432
 ```
 
-Setelah itu gunakan perintah harian dari folder `backend`:
+`pg_isready` harus menampilkan `accepting connections`. Cukup lakukan sekali; setelah `Automatic`, PostgreSQL ikut hidup saat Windows boot.
 
-```bash
-npm run db:start
-npm run db:status
-npm run db:shell
-npm run db:stop
-```
-
-Cluster disimpan di `.local/postgres`, berjalan di `127.0.0.1:55432`, dan tidak di-commit ke Git.
-
-### 2. Backend
+### 2. Buat role dan database
 
 Dari root project:
 
-```bash
+```powershell
+psql -h localhost -p 5432 -U postgres -d postgres `
+  -v app_password="ganti-password-sawmoto" `
+  -f database/init/01-create-role-database.sql
+```
+
+Script membuat role `sawmoto`, database `sawmoto`, dan `sawmoto_test`. Script tidak mengubah password role yang sudah ada; jika password berbeda, samakan dengan `backend/.env`:
+
+```sql
+ALTER ROLE sawmoto PASSWORD 'ganti-password-sawmoto';
+```
+
+### 3. Backend
+
+```powershell
 cd backend
 npm install
-cp .env.example .env
-npm run auth:hash-password -- "ganti-password-admin"
+Copy-Item .env.example .env
 npm run db:migrate
 npm run db:seed
+npm run auth:bootstrap-admin -- --username admin --password "ganti-password-admin"
 npm run dev
 ```
 
-### 3. Frontend
+Backend berjalan di `http://localhost:3000` (health check: `/health`, dokumentasi API: `/docs`).
 
-Dari root project:
+### 4. Frontend
 
-```bash
+Di terminal baru, dari root project:
+
+```powershell
 cd nextjs-frontend
 npm install
-cp .env.example .env
+Copy-Item .env.example .env.local
 npm run dev
 ```
 
-Backend default berjalan di port `3000`, frontend di port `3001`.
+Frontend berjalan di `http://localhost:3001`; root `/` diarahkan ke `/public`.
 
-Login admin tersedia di `http://localhost:3001/login`. Data motor dan perhitungan SAW dapat dilihat publik, tetapi tambah/edit/hapus membutuhkan login admin.
+## Akses dan Role
 
-Alternatif Docker bila tersedia:
+Admin pertama dibuat lewat perintah `auth:bootstrap-admin` di atas, atau sekali lewat `http://localhost:3001/public/setup` selama belum ada admin aktif.
 
-```bash
-docker compose up -d db
-```
+- `admin` — mengelola katalog 17 motor bersama, kriteria, user, dan audit log.
+- `user` — hasil registrasi publik; dapat menambah motor pribadi serta mengubah/menghapus motor miliknya sendiri. Motor katalog bersama hanya dapat diubah admin.
+- `viewer` — hanya membaca data; akun dibuat oleh admin.
 
-## Migrasi Data MongoDB
+Halaman publik: `/public`, `/public/login`, `/public/register`, `/public/forgot-password`, `/public/reset-password`, `/public/tentang`.
 
-Backup MongoDB terlebih dahulu, lalu jalankan dari folder `backend`:
+Halaman aplikasi (wajib login): `/app/data`, `/app/hitung`, `/app/hasil`. Motor pribadi hanya terlihat oleh pemiliknya dan admin.
 
-```bash
-npm run db:migrate-data
-npm run db:migrate-data -- --apply
-```
+## Menghubungkan pgAdmin
 
-Perintah pertama melakukan dry run dan validasi. Perintah kedua menulis data yang sudah tervalidasi ke PostgreSQL.
+pgAdmin hanya client; server PostgreSQL harus berjalan lebih dulu. Buat koneksi dengan:
+
+| Field | Nilai |
+|---|---|
+| Host | `localhost` |
+| Port | `5432` |
+| Maintenance database | `sawmoto` |
+| Username | `sawmoto` |
+| Password | `ganti-password-sawmoto` |
+
+Gunakan `postgres` sebagai maintenance database jika belum yakin database `sawmoto` sudah dibuat.
+
+## Troubleshooting
+
+- **`connection timeout expired` di pgAdmin** — service PostgreSQL mati. Jalankan langkah 1 sebagai Administrator, lalu cek `Get-Service postgresql-x64-17` (harus `Running`).
+- **`Start-Service` gagal karena service Disabled** — jalankan `Set-Service -Name postgresql-x64-17 -StartupType Automatic` lebih dulu di PowerShell Administrator.
+- **`database "..." does not exist`** — nama *Maintenance database* di koneksi pgAdmin salah. Ganti ke `sawmoto` atau `postgres`.
+- **`psql` tidak dikenali** — gunakan path lengkap `"C:\Program Files\PostgreSQL\17\bin\psql.exe"` atau tambahkan folder `bin` PostgreSQL ke PATH.
+
+## Dokumentasi Lanjutan
+
+- [`backend/README.md`](backend/README.md) — endpoint API, autentikasi, migrasi, testing, deployment.
+- [`nextjs-frontend/README.md`](nextjs-frontend/README.md) — halaman, komponen, integrasi API.
+- [`database/README.md`](database/README.md) — konfigurasi database, database test, backup, dan restore.
