@@ -50,6 +50,11 @@ export default function HasilPage() {
   }
 
   const maxVi = ranked[0].vi;
+  const hasReasons = ranked.some(m => Boolean(m.reason));
+  const wHarga = typeof ranked[0].w_harga === 'number' ? ranked[0].w_harga : null;
+  const wTangki = typeof ranked[0].w_tangki === 'number' ? ranked[0].w_tangki : null;
+  const wCc = typeof ranked[0].w_cc === 'number' ? ranked[0].w_cc : null;
+  const hasWeights = wHarga !== null && wTangki !== null && wCc !== null;
   const top3 = ranked.slice(0, 3);
   const podiumOrder = [top3[1], top3[0], top3[2]];
   const podiumCls = ['pod-2', 'pod-1', 'pod-3'];
@@ -79,6 +84,34 @@ export default function HasilPage() {
               <div className="podium-block">{podiumNums[i]}</div>
             </div>
           ))}
+        </div>
+
+        <div className="card" style={{ marginTop: '1rem' }}>
+          <div className="card-title">Alasan Hasil</div>
+          {hasReasons && hasWeights && (
+            <p style={{ color: 'var(--text-muted)', fontSize: '0.8rem', marginBottom: '1rem' }}>
+              Berdasarkan bobot Harga {wHarga} · Tangki {wTangki} · CC {wCc}, dari {ranked.length} motor yang dibandingkan.
+            </p>
+          )}
+          {hasReasons ? (
+            <div style={{ display: 'grid', gap: '0.6rem', maxHeight: '26rem', overflowY: 'auto', paddingRight: '0.4rem' }}>
+              {ranked.map(m => (
+                <div key={m.id} style={{ display: 'flex', gap: '0.8rem', alignItems: 'flex-start', padding: '0.7rem 0.9rem', background: 'var(--surface2)', border: '1px solid var(--border)', borderRadius: '10px' }}>
+                  <span style={{ fontFamily: 'var(--font-display)', fontSize: '1.3rem', color: 'var(--accent)', lineHeight: 1, minWidth: '1.8rem' }}>{m.rank}</span>
+                  <div>
+                    <div style={{ fontWeight: 700, fontSize: '0.9rem' }}>{m.nama}</div>
+                    <div style={{ color: 'var(--text-muted)', fontSize: '0.82rem', lineHeight: 1.5, marginTop: '0.15rem' }}>
+                      {m.reason ?? 'Alasan belum tersedia. Hitung ulang di kalkulator untuk melihat alasan.'}
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <p style={{ color: 'var(--text-muted)', fontSize: '0.85rem' }}>
+              Hasil ini dibuat sebelum fitur alasan tersedia. Hitung ulang di Kalkulator SAW untuk melihat alasan tiap peringkat.
+            </p>
+          )}
         </div>
 
         <div className="section-label" style={{ marginTop: '2rem' }}>Ranking Lengkap</div>
