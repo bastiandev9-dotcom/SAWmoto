@@ -7,33 +7,38 @@ import { IoMdClose } from "react-icons/io";
 import { GiHamburgerMenu } from "react-icons/gi";
 import { useAuth } from '@/components/AuthProvider';
 
-const links = [
-  { href: '/', label: 'Beranda' },
-  { href: '/data', label: 'Data Motor' },
-  { href: '/hitung', label: 'Kalkulator SAW' },
-  { href: '/hasil', label: 'Hasil & Ranking' },
-  { href: '/tentang', label: 'Tentang' },
+const publicLinks = [
+  { href: '/public', label: 'Beranda' },
+  { href: '/public/tentang', label: 'Tentang' },
+];
+
+const appLinks = [
+  { href: '/app/data', label: 'Data Motor' },
+  { href: '/app/hitung', label: 'Kalkulator SAW' },
+  { href: '/app/hasil', label: 'Hasil & Ranking' },
+  { href: '/public/tentang', label: 'Tentang' },
 ];
 
 export default function Navbar() {
   const pathname = usePathname();
   const router = useRouter();
-  const { admin, logout } = useAuth();
+  const { user, loading, logout } = useAuth();
   const [open, setOpen] = useState(false);
+  const links = user ? appLinks : publicLinks;
 
   const handleLogout = async () => {
+    router.push('/public');
     try {
       await logout();
-      router.push('/');
     } catch {
-      router.push('/login');
+      router.push('/public/login');
     }
   };
 
   return (
     <nav className="navbar">
       <div className="nav-brand">
-        <Link href="/" style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', textDecoration: 'none', color: 'inherit' }}>
+        <Link href="/public" style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', textDecoration: 'none', color: 'inherit' }}>
           <span className="nav-logo"><FiHexagon /></span>
           <span className="nav-title">SAW<em>moto</em></span>
         </Link>
@@ -47,14 +52,23 @@ export default function Navbar() {
           </li>
         ))}
         <li>
-          {admin ? (
-            <button type="button" onClick={handleLogout} style={{ background: 'none', border: 'none', color: 'inherit', cursor: 'pointer', font: 'inherit' }}>
-              Logout ({admin.username})
-            </button>
+          {loading ? (
+            <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)', padding: '0.35rem 0.75rem' }}>Memuat sesi...</span>
+          ) : user ? (
+            <div style={{ display: 'flex', alignItems: 'center' }}>
+              <button type="button" onClick={handleLogout} style={{ background: 'none', border: '1px solid var(--border)', borderRadius: '8px', color: 'inherit', cursor: 'pointer', font: 'inherit', padding: '0.35rem 0.75rem' }}>
+                Logout
+              </button>
+            </div>
           ) : (
-            <Link href="/login" className={pathname === '/login' ? 'active' : ''} onClick={() => setOpen(false)}>
-              Login Admin
-            </Link>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.2rem' }}>
+              <Link href="/public/login" className={pathname === '/public/login' ? 'active' : ''} onClick={() => setOpen(false)}>
+                Login
+              </Link>
+              <Link href="/public/register" className={pathname === '/public/register' ? 'active' : ''} onClick={() => setOpen(false)}>
+                Daftar
+              </Link>
+            </div>
           )}
         </li>
       </ul>

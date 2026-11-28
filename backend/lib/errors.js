@@ -4,6 +4,9 @@ function sendDatabaseError(res, error, duplicateMessage = 'Data sudah ada') {
   if (error instanceof ValidationError) {
     return res.status(error.status).json({ message: error.message });
   }
+  if (Number.isInteger(error.status) && error.status >= 400 && error.status < 500) {
+    return res.status(error.status).json({ message: error.message });
+  }
   if (error.code === '23505') {
     return res.status(409).json({ message: duplicateMessage });
   }

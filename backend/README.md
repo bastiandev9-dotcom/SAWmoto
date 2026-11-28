@@ -6,10 +6,10 @@ Backend API untuk sistem pendukung keputusan pemilihan motor menggunakan metode 
 
 - Node.js 20.19 atau lebih baru
 - Express.js
-- PostgreSQL 16
+- PostgreSQL 17
 - `pg`
 - `node-pg-migrate`
-- JWT + bcryptjs
+- Session cookie + bcryptjs
 - Helmet + express-rate-limit
 - CORS + CSRF token
 - dotenv
@@ -18,7 +18,7 @@ Backend API untuk sistem pendukung keputusan pemilihan motor menggunakan metode 
 
 - Node.js 20.19+
 - npm
-- Docker Desktop atau PostgreSQL 16 lokal
+- PostgreSQL 17 system service di `localhost:5432`
 
 ## Instalasi
 
@@ -30,47 +30,55 @@ cp .env.example .env
 Contoh `.env`:
 
 ```env
-DATABASE_URL=postgresql://sawmoto:sawmoto_local@127.0.0.1:55432/sawmoto
+DATABASE_URL=postgresql://sawmoto:ganti-password-sawmoto@localhost:5432/sawmoto
 PORT=3000
 CORS_ORIGIN=http://localhost:3001
 PGSSLMODE=disable
 PG_POOL_MAX=10
 NODE_ENV=development
-ADMIN_USERNAME=admin
-ADMIN_PASSWORD_HASH=isi-dengan-hasil-npm-run-auth-hash-password
-JWT_SECRET=isi-dengan-secret-acak-minimal-32-karakter
+SESSION_TTL_HOURS=8
+AUTH_RATE_LIMIT_MAX=20
+PASSWORD_RESET_TTL_MINUTES=15
+PASSWORD_RESET_RATE_LIMIT_WINDOW_MS=900000
+FORGOT_PASSWORD_RATE_LIMIT_MAX=3
+RESET_PASSWORD_RATE_LIMIT_MAX=5
+# Token tampil otomatis di development; set false di production.
+# SHOW_RESET_TOKEN=true
+BOOTSTRAP_ADMIN_USERNAME=admin
+BOOTSTRAP_ADMIN_PASSWORD=ganti-password-admin-minimal-10-karakter
 ```
 
-## Menjalankan PostgreSQL Lokal
+## Database PostgreSQL
 
-Project memiliki cluster PostgreSQL khusus di `.local/postgres`, port `55432`, dan host `127.0.0.1`.
+Backend menggunakan PostgreSQL 17 system service di `localhost:5432`.
 
-Inisialisasi hanya sekali:
+Panduan setup dan bootstrap SQL tersedia di [`../database/README.md`](../database/README.md).
 
-```bash
-npm run db:init -- -Password "sawmoto_local"
+Pastikan service berjalan:
+
+```powershell
+Start-Service postgresql-x64-17
 ```
 
-Perintah harian:
+Buat role dan database satu kali melalui `psql` sebagai superuser:
 
-```bash
-npm run db:start
-npm run db:status
-npm run db:shell
-npm run db:stop
+```sql
+CREATE ROLE sawmoto LOGIN PASSWORD 'password-sawmoto';
+CREATE DATABASE sawmoto OWNER sawmoto;
 ```
 
-`npm run db:shell` membuka `psql` dan akan meminta password. Password lokal default adalah `sawmoto_local`.
+Sesuaikan `DATABASE_URL` di `.env`:
 
-Cluster tidak memengaruhi service PostgreSQL lama dan tidak di-commit karena `.local/` masuk `.gitignore`.
-
-Jika ingin menggunakan Docker sebagai alternatif, jalankan dari root project:
-
-```bash
-docker compose up -d db
+```env
+DATABASE_URL=postgresql://sawmoto:password-sawmoto@localhost:5432/sawmoto
 ```
 
-Sesuaikan `DATABASE_URL` jika menggunakan Docker pada port `5432`.
+Cek koneksi:
+
+```powershell
+$env:PGPASSWORD="password-sawmoto"
+psql -h localhost -p 5432 -U sawmoto -d sawmoto -c "SELECT current_database();"
+```
 
 ## Migrasi Database
 
@@ -100,34 +108,6 @@ npm run db:seed
 
 Seed bersifat idempotent dan tidak menghapus data yang sudah ada.
 
-## Migrasi Data dari MongoDB
-
-Backup MongoDB terlebih dahulu:
-
-```bash
-mongodump --uri "$MONGODB_URI" --out backups/mongo-before-postgresql
-```
-
-Tambahkan `MONGODB_URI` ke `.env`, lalu jalankan dry run:
-
-```bash
-npm run db:migrate-data
-```
-
-Jika validasi dry run berhasil, jalankan impor:
-
-```bash
-npm run db:migrate-data -- --apply
-```
-
-Script akan:
-
-- memvalidasi field, tipe, angka, ID, key, dan relasi key/type;
-- mengimpor `motors` dan `kriterias` ke tabel PostgreSQL;
-- membandingkan checksum data hasil impor;
-- tidak menghapus data MongoDB;
-- tidak menghapus data PostgreSQL yang tidak termasuk dalam sumber.
-
 ## Menjalankan Server
 
 Development:
@@ -146,30 +126,80 @@ Server default berjalan di `http://localhost:3000`.
 
 Dokumentasi API tersedia di `http://localhost:3000/docs`.
 
-## Autentikasi Admin
+## Autentikasi dan Role
 
-Buat hash password admin:
+Aplikasi memakai session cookie + CSRF, bukan JWT. Role yang tersedia:
+
+- `admin`: mengelola katalog motor bersama, kriteria, user, dan audit log.
+- `user`: registrasi publik, CRUD motor pribadi, dan perhitungan SAW.
+- `viewer`: hanya membaca data.
+
+Buat admin pertama dari CLI:
 
 ```bash
-npm run auth:hash-password -- "password-anda"
+npm run auth:bootstrap-admin -- --username admin --password "password-anda"
 ```
 
-Simpan hash tersebut pada `ADMIN_PASSWORD_HASH` dan secret acak minimal 32 karakter pada `JWT_SECRET`.
+Alternatif pertama kali lewat UI: buka `/public/setup`. Endpoint setup hanya aktif bila belum ada admin aktif. Registrasi publik di `/public/register` selalu membuat role `user`.
+
+### Lupa Password
+
+Ada dua mode:
+
+1. **Token di frontend (development/demo)**
+   - `POST /api/auth/forgot-password` membuat token acak, menyimpan hash + masa berlaku, dan mengembalikan `resetToken` ke frontend.
+   - Frontend menampilkan token dan mengarahkan user ke `/public/reset-password?token=...`.
+   - `POST /api/auth/reset-password` menerima `{ token, newPassword }`; token sekali pakai dan kedaluwarsa 15 menit.
+   - Aktif otomatis saat `NODE_ENV !== production` atau `SHOW_RESET_TOKEN=true`.
+
+2. **Admin-assisted (production fallback)**
+   - Jika `SHOW_RESET_TOKEN=false`, token tidak dikirim ke frontend.
+   - Permintaan tetap masuk ke tabel `password_reset_requests` dengan status `pending`.
+   - Admin mereset password lewat CLI/API.
+
+Rate limit default:
+- `3` permintaan forgot-password per 15 menit per IP.
+- `5` percobaan reset-password per 15 menit per IP.
+
+Admin melihat permintaan:
+
+```bash
+npm run auth:password-requests
+```
+
+Admin mereset password user:
+
+```bash
+npm run auth:reset-password -- --username budi_01 --password "password-baru-minimal-10"
+```
+
+Perintah reset akan mengganti password, mencabut semua session user, dan menandai permintaan sebagai selesai. Alternatif API admin:
+
+```text
+GET  /api/users/password-resets?status=pending
+POST /api/users/:id/reset-password   (butuh cookie admin + x-csrf-token)
+```
 
 Endpoint autentikasi:
 
 | Method | Endpoint | Description |
 |--------|----------|-------------|
-| POST | `/api/auth/login` | Login admin dan menerbitkan cookie JWT + CSRF |
-| GET | `/api/auth/me` | Cek sesi admin aktif |
+| POST | `/api/auth/register` | Registrasi user biasa dan menerbitkan cookie session + CSRF |
+| POST | `/api/auth/forgot-password` | Buat permintaan reset; token dikirim hanya pada mode token |
+| POST | `/api/auth/reset-password` | Reset password dengan token sekali pakai |
+| GET | `/api/auth/setup-status` | Cek apakah setup admin pertama masih tersedia |
+| POST | `/api/auth/setup-admin` | Buat admin pertama (hanya jika belum ada admin) |
+| POST | `/api/auth/login` | Login semua role dan menerbitkan cookie session + CSRF |
+| GET | `/api/auth/me` | Cek sesi aktif |
 | POST | `/api/auth/logout` | Logout dan menghapus cookie |
+| POST | `/api/auth/password` | Ganti password user yang sedang login |
 
 Endpoint mutasi motor/kriteria membutuhkan:
 
 - cookie `sawmoto_admin`;
 - header `x-csrf-token` yang cocok dengan cookie `sawmoto_csrf`.
 
-GET data dan perhitungan SAW tetap publik.
+GET motors, GET kriteria, dan kalkulasi SAW memerlukan session login yang valid. Motor pribadi hanya terlihat oleh pemiliknya dan admin. Halaman publik meliputi landing, Tentang, dan endpoint autentikasi.
 
 ## Health Check
 
@@ -207,13 +237,19 @@ Response HTTP 200 menunjukkan database siap. Response HTTP 503 menunjukkan datab
 ### Motor
 
 ```text
-id      TEXT PRIMARY KEY
-nama    TEXT NOT NULL
-tipe    TEXT NOT NULL: Matic, Moped, Sport
-harga   BIGINT NOT NULL >= 0
-tangki  DOUBLE PRECISION NOT NULL >= 0
-cc      INTEGER NOT NULL >= 0
+motor_id  UUID PRIMARY KEY
+kode      TEXT NOT NULL (unik per scope)
+nama      TEXT NOT NULL
+tipe      TEXT NOT NULL: Matic, Moped, Sport
+harga     BIGINT NOT NULL >= 0
+tangki    DOUBLE PRECISION NOT NULL >= 0
+cc        INTEGER NOT NULL >= 0
+is_shared BOOLEAN NOT NULL
+owner_id  UUID NULL -> users(id)
 ```
+
+`is_shared = TRUE` berarti masuk katalog bersama milik admin.
+`is_shared = FALSE` berarti motor pribadi milik `owner_id`.
 
 ### Kriteria
 
@@ -249,28 +285,27 @@ Unit test:
 npm test
 ```
 
-Integration test membutuhkan database PostgreSQL test terpisah. Buat database tersebut melalui `npm run db:shell`:
+Integration test membutuhkan database PostgreSQL test terpisah. Buat database tersebut sebagai superuser:
 
 ```sql
-CREATE DATABASE sawmoto_test;
-\q
+CREATE DATABASE sawmoto_test OWNER sawmoto;
 ```
 
 Kemudian jalankan migrasi pada database test:
 
-```bash
-$env:DATABASE_URL="postgresql://sawmoto:sawmoto_local@127.0.0.1:55432/sawmoto_test"
+```powershell
+$env:DATABASE_URL="postgresql://sawmoto:password-sawmoto@localhost:5432/sawmoto_test"
 npm run db:migrate
 ```
 
 Jalankan integration test:
 
-```bash
-$env:TEST_DATABASE_URL="postgresql://sawmoto:sawmoto_local@127.0.0.1:55432/sawmoto_test"
+```powershell
+$env:TEST_DATABASE_URL="postgresql://sawmoto:password-sawmoto@localhost:5432/sawmoto_test"
 npm run test:integration
 ```
 
-Integration test akan men-truncate tabel `motors` dan `criteria`, sehingga jangan gunakan database pengembangan atau produksi.
+Integration test akan men-truncate tabel `audit_logs`, `auth_sessions`, `password_reset_requests`, `motors`, `criteria`, dan `users`, sehingga jangan gunakan database pengembangan atau produksi.
 
 ## Deployment Supabase
 
@@ -282,10 +317,8 @@ Integration test akan men-truncate tabel `motors` dan `criteria`, sehingga janga
 6. Impor data atau restore backup PostgreSQL.
 7. Verifikasi schema, constraint, jumlah data, dan perhitungan SAW.
 8. Jangan menaruh service role key di frontend.
-9. Set `NODE_ENV=production`, `CORS_ORIGIN` eksplisit, `ADMIN_USERNAME`, `ADMIN_PASSWORD_HASH`, dan `JWT_SECRET` yang kuat.
+9. Set `NODE_ENV=production` dan `CORS_ORIGIN` eksplisit, lalu jalankan bootstrap admin dengan password kuat.
 10. Gunakan HTTPS agar cookie `secure` dapat dikirim.
-
-Rencana lengkap migrasi dan perbaikan tersedia di `../PERBAIKAN_DAN_MIGRASI_POSTGRESQL.md`.
 
 ## Project Structure
 

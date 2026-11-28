@@ -7,6 +7,8 @@ export default function AnimationScript() {
     let particleFrameId: number;
     let handleMouseMove: (e: MouseEvent) => void;
     let resizeFn: () => void;
+    let revealObserver: IntersectionObserver | undefined;
+    let revealMutation: MutationObserver | undefined;
 
     const init = () => {
       // 1. CURSOR SPOTLIGHT
@@ -70,22 +72,45 @@ export default function AnimationScript() {
       };
       particleLoop();
 
-      // 4. SCROLL REVEAL
-      const observer = new IntersectionObserver(entries => {
+      // 4. SCROLL REVEAL (termasuk elemen baru dari navigasi client-side)
+      revealObserver = new IntersectionObserver(entries => {
         entries.forEach(entry => {
           if (entry.isIntersecting) {
             const el = entry.target as HTMLElement;
             const delay = parseFloat(el.dataset.delay || '0');
             setTimeout(() => el.classList.add('revealed'), delay * 1000);
-            observer.unobserve(el);
+            revealObserver?.unobserve(el);
           }
         });
       }, { threshold: 0.12 });
-      document.querySelectorAll('[data-reveal]').forEach(el => observer.observe(el));
-      document.querySelectorAll('.feat-card, .step, .rank-item').forEach((el, i) => {
-        if (!el.hasAttribute('data-reveal')) (el as HTMLElement).dataset.delay = (i * 0.07).toFixed(2);
-        observer.observe(el);
+
+      const observedReveal = new WeakSet<Element>();
+      const observeReveal = (el: Element, index = 0) => {
+        if (observedReveal.has(el)) return;
+        observedReveal.add(el);
+        if (!el.hasAttribute('data-reveal')) {
+          (el as HTMLElement).dataset.delay = (index * 0.07).toFixed(2);
+        }
+        revealObserver?.observe(el);
+      };
+      const scanReveal = (root: ParentNode) => {
+        root.querySelectorAll('[data-reveal]').forEach((el) => observeReveal(el));
+        root.querySelectorAll('.feat-card, .step, .rank-item').forEach((el, index) => observeReveal(el, index));
+      };
+
+      scanReveal(document);
+      revealMutation = new MutationObserver(records => {
+        records.forEach(record => {
+          record.addedNodes.forEach(node => {
+            if (!(node instanceof Element)) return;
+            if (node.matches('[data-reveal], .feat-card, .step, .rank-item')) {
+              observeReveal(node);
+            }
+            scanReveal(node);
+          });
+        });
       });
+      revealMutation.observe(document.body, { childList: true, subtree: true });
 
       // 5. COUNT-UP
       const countUp = (el: HTMLElement, target: number, duration = 1200, decimals = 0) => {
@@ -172,6 +197,8 @@ export default function AnimationScript() {
       if (particleFrameId) cancelAnimationFrame(particleFrameId);
       if (handleMouseMove) document.removeEventListener('mousemove', handleMouseMove);
       if (resizeFn) window.removeEventListener('resize', resizeFn);
+      if (revealMutation) revealMutation.disconnect();
+      if (revealObserver) revealObserver.disconnect();
     };
   }, []);
 

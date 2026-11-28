@@ -19,7 +19,9 @@
       "get": {
         "tags": ["Motors"],
         "summary": "Ambil semua motor",
+        "security": [{ "adminCookie": [] }],
         "responses": {
+          "401": { "$ref": "#/components/responses/Unauthorized" },
           "200": {
             "description": "Daftar motor",
             "content": { "application/json": { "schema": { "type": "array", "items": { "$ref": "#/components/schemas/Motor" } } } }
@@ -50,7 +52,9 @@
         "tags": ["Motors"],
         "summary": "Hitung perangkingan SAW",
         "description": "Normalisasi mengikuti `type` kriteria, lalu `Vi = Σ (bobot × r)`, urut menurun, tambah `rank`. Minimal 2 motor.",
+        "security": [{ "adminCookie": [] }],
         "responses": {
+          "401": { "$ref": "#/components/responses/Unauthorized" },
           "200": {
             "description": "Motor + `r_<key>` tiap kriteria + `vi` + `rank`",
             "content": { "application/json": { "schema": { "type": "array", "items": { "$ref": "#/components/schemas/RankedMotor" } } } }
@@ -66,6 +70,7 @@
         "tags": ["Motors"],
         "summary": "Hitung SAW (subset + bobot custom)",
         "description": "Sama seperti GET, tetapi dapat memilih subset motor (`ids`) dan menimpa bobot kriteria (`bobot`). Array kosong berarti semua motor.",
+        "security": [{ "adminCookie": [] }],
         "requestBody": {
           "required": false,
           "content": { "application/json": { "schema": { "$ref": "#/components/schemas/SawRequest" } } }
@@ -79,6 +84,7 @@
             "description": "Input tidak valid atau motor kurang dari 2",
             "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorMessage" }, "example": { "message": "Minimal 2 motor diperlukan" } } }
           },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
           "500": { "$ref": "#/components/responses/Error" }
         }
       }
@@ -90,8 +96,10 @@
       "get": {
         "tags": ["Motors"],
         "summary": "Ambil motor berdasarkan id",
+        "security": [{ "adminCookie": [] }],
         "responses": {
           "200": { "description": "Motor", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Motor" } } } },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
           "404": { "$ref": "#/components/responses/NotFound" },
           "500": { "$ref": "#/components/responses/Error" }
         }
@@ -129,7 +137,9 @@
       "get": {
         "tags": ["Kriteria"],
         "summary": "Ambil semua kriteria",
+        "security": [{ "adminCookie": [] }],
         "responses": {
+          "401": { "$ref": "#/components/responses/Unauthorized" },
           "200": {
             "description": "Daftar kriteria",
             "content": { "application/json": { "schema": { "type": "array", "items": { "$ref": "#/components/schemas/Kriteria" } }, "example": [
@@ -183,17 +193,135 @@
         }
       }
     },
+    "/api/auth/register": {
+      "post": {
+        "tags": ["Autentikasi"],
+        "summary": "Registrasi user biasa",
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/LoginRequest" } } }
+        },
+        "responses": {
+          "201": {
+            "description": "User berhasil dibuat, cookie session dan CSRF diterbitkan",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AuthSession" } } }
+          },
+          "400": { "$ref": "#/components/responses/Error" },
+          "409": { "$ref": "#/components/responses/Error" },
+          "429": { "$ref": "#/components/responses/RateLimited" }
+        }
+      }
+    },
+    "/api/auth/forgot-password": {
+      "post": {
+        "tags": ["Autentikasi"],
+        "summary": "Catat permintaan reset password",
+        "description": "Respons selalu generik untuk mencegah enumerasi username. Token hanya dikirim pada mode development atau SHOW_RESET_TOKEN=true.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["username"],
+                "properties": { "username": { "type": "string", "example": "budi_01" } }
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Permintaan dicatat. Pada mode token, respons menyertakan resetToken dan expiresAt.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["message"],
+                  "properties": {
+                    "message": { "type": "string" },
+                    "resetToken": { "type": "string", "description": "Token reset sekali pakai; hanya ada pada mode token" },
+                    "expiresAt": { "type": "string", "format": "date-time" }
+                  }
+                }
+              }
+            }
+          },
+          "429": { "$ref": "#/components/responses/RateLimited" },
+          "500": { "$ref": "#/components/responses/Error" }
+        }
+      }
+    },
+    "/api/auth/reset-password": {
+      "post": {
+        "tags": ["Autentikasi"],
+        "summary": "Reset password dengan token",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["token", "newPassword"],
+                "properties": {
+                  "token": { "type": "string", "example": "64 karakter hex" },
+                  "newPassword": { "type": "string", "minLength": 10, "maxLength": 128, "format": "password" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Password berhasil direset", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorMessage" } } } },
+          "400": { "description": "Token tidak valid/kedaluwarsa atau password tidak valid", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorMessage" } } } },
+          "429": { "$ref": "#/components/responses/RateLimited" },
+          "500": { "$ref": "#/components/responses/Error" }
+        }
+      }
+    },
+    "/api/auth/setup-status": {
+      "get": {
+        "tags": ["Autentikasi"],
+        "summary": "Cek ketersediaan setup admin pertama",
+        "responses": {
+          "200": {
+            "description": "Status setup admin",
+            "content": { "application/json": { "schema": { "type": "object", "properties": { "available": { "type": "boolean" } } } } }
+          },
+          "500": { "$ref": "#/components/responses/Error" }
+        }
+      }
+    },
+    "/api/auth/setup-admin": {
+      "post": {
+        "tags": ["Autentikasi"],
+        "summary": "Buat admin pertama",
+        "description": "Hanya aktif jika belum ada admin aktif.",
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/LoginRequest" } } }
+        },
+        "responses": {
+          "201": {
+            "description": "Admin berhasil dibuat, cookie session dan CSRF diterbitkan",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AuthSession" } } }
+          },
+          "400": { "$ref": "#/components/responses/Error" },
+          "409": { "$ref": "#/components/responses/Error" },
+          "429": { "$ref": "#/components/responses/RateLimited" }
+        }
+      }
+    },
     "/api/auth/login": {
       "post": {
         "tags": ["Autentikasi"],
-        "summary": "Login admin",
+        "summary": "Login semua role",
         "requestBody": {
           "required": true,
           "content": { "application/json": { "schema": { "$ref": "#/components/schemas/LoginRequest" } } }
         },
         "responses": {
           "200": {
-            "description": "Login berhasil, cookie JWT dan CSRF diterbitkan",
+            "description": "Login berhasil, cookie session dan CSRF diterbitkan",
             "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AuthSession" } } }
           },
           "401": { "$ref": "#/components/responses/Unauthorized" },
@@ -204,7 +332,7 @@
     "/api/auth/me": {
       "get": {
         "tags": ["Autentikasi"],
-        "summary": "Cek sesi admin",
+        "summary": "Cek sesi aktif",
         "security": [{ "adminCookie": [] }],
         "responses": {
           "200": { "description": "Sesi admin aktif", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AuthSession" } } } },
@@ -215,12 +343,65 @@
     "/api/auth/logout": {
       "post": {
         "tags": ["Autentikasi"],
-        "summary": "Logout admin",
+        "summary": "Logout",
         "security": [{ "adminCookie": [], "csrfHeader": [] }],
         "responses": {
           "200": { "description": "Cookie admin dan CSRF dihapus", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorMessage" } } } },
           "401": { "$ref": "#/components/responses/Unauthorized" },
           "403": { "$ref": "#/components/responses/Forbidden" }
+        }
+      }
+    },
+    "/api/users/password-resets": {
+      "get": {
+        "tags": ["Autentikasi"],
+        "summary": "Daftar permintaan reset password",
+        "security": [{ "adminCookie": [] }],
+        "parameters": [
+          { "name": "status", "in": "query", "schema": { "type": "string", "enum": ["pending", "resolved", "all"], "default": "pending" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Daftar permintaan reset password",
+            "content": {
+              "application/json": {
+                "schema": { "type": "array", "items": { "$ref": "#/components/schemas/PasswordResetRequest" } }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "500": { "$ref": "#/components/responses/Error" }
+        }
+      }
+    },
+    "/api/users/{id}/reset-password": {
+      "post": {
+        "tags": ["Autentikasi"],
+        "summary": "Reset password user",
+        "security": [{ "adminCookie": [], "csrfHeader": [] }],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["password"],
+                "properties": { "password": { "type": "string", "minLength": 10, "format": "password" } }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Password berhasil direset", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorMessage" } } } },
+          "400": { "$ref": "#/components/responses/Error" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "500": { "$ref": "#/components/responses/Error" }
         }
       }
     },
@@ -247,7 +428,7 @@
         "type": "apiKey",
         "in": "cookie",
         "name": "sawmoto_admin",
-        "description": "JWT admin HTTP-only cookie"
+        "description": "Session HTTP-only cookie"
       },
       "csrfHeader": {
         "type": "apiKey",
@@ -359,13 +540,36 @@
           "password": { "type": "string", "format": "password", "example": "password-admin" }
         }
       },
+      "AuthUser": {
+        "type": "object",
+        "required": ["id", "username", "role", "isActive"],
+        "properties": {
+          "id": { "type": "string", "format": "uuid" },
+          "username": { "type": "string", "example": "admin" },
+          "role": { "type": "string", "enum": ["admin", "user", "viewer"], "example": "admin" },
+          "isActive": { "type": "boolean", "example": true },
+          "lastLoginAt": { "type": "string", "format": "date-time", "nullable": true }
+        }
+      },
       "AuthSession": {
         "type": "object",
-        "required": ["username", "role", "csrfToken"],
+        "required": ["user", "csrfToken"],
         "properties": {
-          "username": { "type": "string", "example": "admin" },
-          "role": { "type": "string", "enum": ["admin"], "example": "admin" },
+          "user": { "$ref": "#/components/schemas/AuthUser" },
           "csrfToken": { "type": "string", "description": "Token untuk header x-csrf-token" }
+        }
+      },
+      "PasswordResetRequest": {
+        "type": "object",
+        "required": ["id", "userId", "username", "role", "status", "requestedAt"],
+        "properties": {
+          "id": { "type": "string" },
+          "userId": { "type": "string", "format": "uuid" },
+          "username": { "type": "string" },
+          "role": { "type": "string", "enum": ["admin", "user", "viewer"] },
+          "status": { "type": "string", "enum": ["pending", "resolved", "cancelled"] },
+          "requestedAt": { "type": "string", "format": "date-time" },
+          "resolvedAt": { "type": "string", "format": "date-time", "nullable": true }
         }
       },
       "ErrorMessage": {

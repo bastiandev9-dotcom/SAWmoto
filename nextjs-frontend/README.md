@@ -7,10 +7,8 @@ Frontend aplikasi Sistem Pendukung Keputusan pemilihan motor menggunakan metode 
 - **Next.js 16** - React framework dengan App Router
 - **React 19** - UI library
 - **TypeScript** - Type safety
-- **Chart.js** + **react-chartjs-2** - Visualisasi grafik
-- **jsPDF** + **jspdf-autotable** - Export PDF
+- **ExcelJS** - Export XLSX
 - **React Icons** - Icon library
-- **Font Awesome** - Icon library
 - **Iconify** - Icon library
 
 ## Prerequisites
@@ -82,34 +80,47 @@ npm start
 
 ## Fitur
 
-### Halaman Utama (/)
-- Hero section dengan animasi
-- Penjelasan metode SAW
-- Card fitur utama
+### Halaman Utama (/public)
+- Landing page publik
+- Hero section dan penjelasan metode SAW
+- CTA login/daftar untuk pengunjung, CTA aplikasi untuk user yang sudah login
+- Root `/` diarahkan ke `/public`
 
-### Data Motor (/data)
+### Area Aplikasi (wajib login)
+- `/app/data`, `/app/hitung`, `/app/hasil`
+- Akses langsung tanpa session diarahkan ke `/public/login?next=...`
+- `proxy.ts` melakukan pengecekan awal cookie, `ProtectedGate` memvalidasi session lewat `/auth/me`
+- `/app` diarahkan ke `/app/data`
+
+### Data Motor (/app/data)
 - Tabel data motor Honda
-- CRUD motor untuk admin yang sudah login
-- 17 jenis motor tersedia
+- Filter tipe, pencarian, dan sorting
+- User dapat melihat dan menambah motor
+- Admin dapat mengubah dan menghapus data
+- Export data ke XLSX
+- 17 motor katalog awal tersedia dari seed
 
-### Kalkulator SAW (/hitung)
-- Input bobot kriteria
-- Input nilai alternatif
+### Kalkulator SAW (/app/hitung)
+- Pengguna menentukan prioritas Harga, Tangki, dan CC lewat slider 1–10
+- Bobot default `(5, 3, 4)` berasal dari jurnal dan dapat dikembalikan lewat tombol reset
+- Penjelasan cost/benefit dan arti bobot ditampilkan di halaman
 - Kalkulasi otomatis normalisasi dan ranking
 
-### Hasil Ranking (/hasil)
-- Tabel ranking motor
-- Visualisasi chart
-- Export ke PDF
+### Hasil Ranking (/app/hasil)
+- Podium dan ranking lengkap motor
+- Filter tipe motor
+- Modal detail perhitungan SAW
 
-### Bandingkan (/bandingkan)
-- Perbandingan motor side-by-side
+### Login, Registrasi, dan Setup
+- `/public/login`: login untuk semua role (`admin`, `user`, `viewer`)
+- `/public/register`: registrasi user biasa
+- `/public/forgot-password`: minta token reset; di development token ditampilkan langsung
+- `/public/reset-password`: reset password memakai token sekali pakai
+- `/public/setup`: pembuatan admin pertama, hanya aktif jika belum ada admin
+- Di production tanpa email, reset password memakai fallback admin-assisted
+- Cookie session HTTP-only dan proteksi CSRF
 
-### Login Admin (/login)
-- Login admin untuk mengakses tambah/edit/hapus data
-- Cookie JWT HTTP-only dan proteksi CSRF
-
-### Tentang (/tentang)
+### Tentang (/public/tentang)
 - Informasi aplikasi
 - Penjelasan metode SAW
 
@@ -118,33 +129,38 @@ npm start
 ```
 nextjs-frontend/
 ├── app/
-│   ├── bandingkan/
-│   │   └── page.tsx
-│   ├── data/
-│   │   └── page.tsx
-│   ├── hasil/
-│   │   └── page.tsx
-│   ├── hitung/
-│   │   └── page.tsx
-│   ├── login/
-│   │   └── page.tsx
-│   ├── tentang/
-│   │   └── page.tsx
+│   ├── public/
+│   │   ├── page.tsx
+│   │   ├── login/page.tsx
+│   │   ├── register/page.tsx
+│   │   ├── forgot-password/page.tsx
+│   │   ├── reset-password/page.tsx
+│   │   ├── setup/page.tsx
+│   │   └── tentang/page.tsx
+│   ├── app/
+│   │   ├── layout.tsx
+│   │   ├── page.tsx
+│   │   ├── data/page.tsx
+│   │   ├── hitung/page.tsx
+│   │   └── hasil/page.tsx
 │   ├── favicon.ico
 │   ├── globals.css
 │   ├── layout.tsx
-│   ├── page.module.css
 │   └── page.tsx
 ├── components/
 │   ├── AnimationScript.tsx
 │   ├── AuthProvider.tsx
+│   ├── AuthShell.tsx
 │   ├── Footer.tsx
+│   ├── ModalPortal.tsx
 │   ├── Navbar.tsx
-│   ├── ThemeToggle.tsx
+│   ├── ProtectedGate.tsx
+│   ├── TableScroll.tsx
 │   └── Toast.tsx
 ├── lib/
-│   └── api.ts
-├── public/
+│   ├── api.ts
+│   └── navigation.ts
+├── proxy.ts
 ├── .env.example
 ├── next.config.ts
 ├── package.json
@@ -155,17 +171,22 @@ nextjs-frontend/
 
 Frontend berkomunikasi dengan backend melalui endpoint:
 
-- `POST /api/auth/login` - Login admin
-- `GET /api/auth/me` - Cek sesi admin
-- `POST /api/auth/logout` - Logout admin
-- `GET /api/motors` - Ambil semua motor
-- `POST /api/motors` - Tambah motor baru, butuh admin + CSRF
-- `PUT /api/motors/:id` - Update motor, butuh admin + CSRF
-- `DELETE /api/motors/:id` - Hapus motor, butuh admin + CSRF
-- `POST /api/motors/calculate/saw` - Hitung SAW ranking
-- `GET /api/kriteria` - Ambil semua kriteria
+- `POST /api/auth/register` - Registrasi user biasa
+- `POST /api/auth/forgot-password` - Minta token reset password
+- `POST /api/auth/reset-password` - Reset password dengan token
+- `GET /api/auth/setup-status` - Cek ketersediaan setup admin pertama
+- `POST /api/auth/setup-admin` - Buat admin pertama
+- `POST /api/auth/login` - Login semua role
+- `GET /api/auth/me` - Cek sesi aktif
+- `POST /api/auth/logout` - Logout
+- `GET /api/motors` - Ambil motor yang dapat diakses user, butuh login
+- `POST /api/motors` - Tambah motor, butuh login + CSRF
+- `PUT /api/motors/:id` - Update motor milik sendiri atau admin, butuh CSRF
+- `DELETE /api/motors/:id` - Hapus motor milik sendiri atau admin, butuh CSRF
+- `POST /api/motors/calculate/saw` - Hitung SAW ranking, butuh login
+- `GET /api/kriteria` - Ambil semua kriteria, butuh login
 
-Request frontend menggunakan `credentials: 'include'` agar cookie admin dikirim.
+Request frontend menggunakan `credentials: 'include'` agar cookie session dikirim.
 
 ## Scripts
 

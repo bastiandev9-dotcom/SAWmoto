@@ -6,15 +6,15 @@ const path = require('path');
 require('dotenv').config({ path: path.join(__dirname, '.env') });
 const { checkDatabaseHealth, closePool } = require('./db/pool');
 const { apiLimiter } = require('./middleware/rateLimit');
-const { getAuthConfig } = require('./lib/auth');
+const sessionRepository = require('./repositories/sessionRepository');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
 const isProduction = process.env.NODE_ENV === 'production';
-const corsOrigin = process.env.CORS_ORIGIN || 'http://localhost:3001';
+const corsOrigin = (process.env.CORS_ORIGIN || 'http://localhost:3001').trim();
 const allowedOrigins = corsOrigin.split(',').map((origin) => origin.trim()).filter(Boolean);
 
-if (isProduction && (!corsOrigin || corsOrigin === '*')) {
+if (isProduction && (!corsOrigin || corsOrigin === '*' || allowedOrigins.includes('*'))) {
   throw new Error('CORS_ORIGIN wajib berisi origin eksplisit di produksi');
 }
 
@@ -62,6 +62,8 @@ app.get('/health', async (req, res) => {
 
 app.use('/docs', express.static(path.join(__dirname, 'public')));
 app.use('/api/auth', require('./routes/auth'));
+app.use('/api/users', require('./routes/users'));
+app.use('/api/audit', require('./routes/audit'));
 app.use('/api/motors', require('./routes/motors'));
 app.use('/api/kriteria', require('./routes/kriteria'));
 
@@ -83,7 +85,7 @@ app.use((err, req, res, next) => {
 });
 
 async function start() {
-  getAuthConfig();
+  await sessionRepository.deleteExpired();
   await checkDatabaseHealth();
   const server = app.listen(PORT, () => console.log(`Server running on http://localhost:${PORT}`));
   return server;

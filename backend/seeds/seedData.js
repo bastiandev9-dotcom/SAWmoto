@@ -17,10 +17,10 @@ async function seed() {
 
     for (const motor of motors) {
       await client.query(
-        `INSERT INTO motors (id, nama, tipe, harga, tangki, cc)
-         VALUES ($1, $2, $3, $4, $5, $6)
+        `INSERT INTO motors (kode, nama, tipe, harga, tangki, cc, is_shared, owner_id)
+         VALUES ($1, $2, $3, $4, $5, $6, TRUE, NULL)
          ON CONFLICT DO NOTHING`,
-        [motor.id, motor.nama, motor.tipe, motor.harga, motor.tangki, motor.cc],
+        [motor.kode, motor.nama, motor.tipe, motor.harga, motor.tangki, motor.cc],
       );
     }
 

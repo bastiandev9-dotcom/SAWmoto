@@ -1,12 +1,22 @@
 'use client';
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, ReactNode } from 'react';
-import { Admin, getMe, login as loginRequest, logout as logoutRequest } from '@/lib/api';
+import {
+  AuthUser,
+  getMe,
+  login as loginRequest,
+  logout as logoutRequest,
+  register as registerRequest,
+  setupAdmin as setupAdminRequest,
+} from '@/lib/api';
 
 interface AuthContextValue {
-  admin: Admin | null;
+  user: AuthUser | null;
   loading: boolean;
-  login: (username: string, password: string) => Promise<Admin>;
+  isAdmin: boolean;
+  login: (username: string, password: string) => Promise<AuthUser>;
+  register: (username: string, password: string) => Promise<AuthUser>;
+  setupAdmin: (username: string, password: string) => Promise<AuthUser>;
   logout: () => Promise<void>;
   refresh: () => Promise<void>;
 }
@@ -14,14 +24,15 @@ interface AuthContextValue {
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [admin, setAdmin] = useState<Admin | null>(null);
+  const [user, setUser] = useState<AuthUser | null>(null);
   const [loading, setLoading] = useState(true);
 
   const refresh = useCallback(async () => {
     try {
-      setAdmin(await getMe());
+      const session = await getMe();
+      setUser(session.user);
     } catch {
-      setAdmin(null);
+      setUser(null);
     } finally {
       setLoading(false);
     }
@@ -29,26 +40,43 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     refresh();
-    const handleUnauthorized = () => setAdmin(null);
+    const handleUnauthorized = () => setUser(null);
     window.addEventListener('sawmoto:unauthorized', handleUnauthorized);
     return () => window.removeEventListener('sawmoto:unauthorized', handleUnauthorized);
   }, [refresh]);
 
   const login = useCallback(async (username: string, password: string) => {
-    const result = await loginRequest(username, password);
-    setAdmin(result);
-    return result;
+    const session = await loginRequest(username, password);
+    setUser(session.user);
+    return session.user;
+  }, []);
+
+  const register = useCallback(async (username: string, password: string) => {
+    const session = await registerRequest(username, password);
+    setUser(session.user);
+    return session.user;
+  }, []);
+
+  const setupAdmin = useCallback(async (username: string, password: string) => {
+    const session = await setupAdminRequest(username, password);
+    setUser(session.user);
+    return session.user;
   }, []);
 
   const logout = useCallback(async () => {
     try {
       await logoutRequest();
     } finally {
-      setAdmin(null);
+      setUser(null);
     }
   }, []);
 
-  const value = useMemo(() => ({ admin, loading, login, logout, refresh }), [admin, loading, login, logout, refresh]);
+  const isAdmin = user?.role === 'admin';
+
+  const value = useMemo(
+    () => ({ user, loading, isAdmin, login, register, setupAdmin, logout, refresh }),
+    [user, loading, isAdmin, login, register, setupAdmin, logout, refresh],
+  );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
