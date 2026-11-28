@@ -276,6 +276,7 @@ Invariant kriteria:
 2. Nilai preferensi: `Vi = Σ (bobot × r)`.
 3. Urutkan `Vi` menurun.
 4. Berikan rank sequential dengan tie-breaker `id`.
+5. Lampirkan `reason` per motor: alasan dihitung dari selisih kontribusi `w x r` terhadap peringkat pembanding, sehingga mengikuti bobot dan subset motor yang dipilih.
 
 ## Testing
 

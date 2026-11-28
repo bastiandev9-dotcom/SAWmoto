@@ -433,6 +433,7 @@ test('integrasi API, PostgreSQL, autentikasi, CSRF, dan isolasi motor', { skip: 
     const ranked = await calculation.json();
     assert.equal(ranked.length, 2);
     assert.ok(ranked.every((motor) => Number.isFinite(motor.vi)));
+    assert.ok(ranked.every((motor) => typeof motor.reason === 'string' && motor.reason.length > 0));
     assert.equal(ranked[0].id, motorA.id);
 
     const allowedCors = await fetch(`${baseUrl}/health`, {

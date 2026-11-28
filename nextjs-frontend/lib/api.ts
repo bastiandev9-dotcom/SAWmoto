@@ -41,7 +41,7 @@ export interface MotorInput {
 }
 
 export interface Kriteria { id: string; label: string; key: string; type: string; bobot: number; }
-export interface RankedMotor extends Motor { vi: number; rank: number; [key: string]: string | number | boolean; }
+export interface RankedMotor extends Motor { vi: number; rank: number; reason?: string; [key: string]: string | number | boolean | undefined; }
 
 function getCsrfToken() {
   if (typeof document === 'undefined') return '';

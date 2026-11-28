@@ -3,6 +3,7 @@ const router = express.Router();
 const motorRepository = require('../repositories/motorRepository');
 const kriteriaRepository = require('../repositories/kriteriaRepository');
 const { hitungSAW } = require('../lib/saw');
+const { buildReasons } = require('../lib/sawReason');
 const { sendDatabaseError } = require('../lib/errors');
 const { optionalAuth, requireAuth, requireRole, requireCsrf } = require('../middleware/auth');
 const { recordAudit } = require('../lib/audit');
@@ -40,7 +41,7 @@ router.get('/calculate/saw', requireAuth, async (req, res) => {
       return res.status(400).json({ message: 'Kriteria belum tersedia' });
     }
 
-    res.json(hitungSAW(motors, kriteria));
+    res.json(buildReasons(hitungSAW(motors, kriteria)));
   } catch (error) {
     sendDatabaseError(res, error);
   }
@@ -70,7 +71,7 @@ router.post('/calculate/saw', requireAuth, async (req, res) => {
     }
 
     const bobotOverride = validateBobotOverride(body.bobot, kriteria);
-    res.json(hitungSAW(motors, kriteria, bobotOverride));
+    res.json(buildReasons(hitungSAW(motors, kriteria, bobotOverride)));
   } catch (error) {
     sendDatabaseError(res, error);
   }
