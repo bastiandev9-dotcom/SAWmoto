@@ -22,9 +22,15 @@ const appLinks = [
 export default function Navbar() {
   const pathname = usePathname();
   const router = useRouter();
-  const { user, loading, logout } = useAuth();
+  const { user, loading, isAdmin, logout } = useAuth();
   const [open, setOpen] = useState(false);
-  const links = user ? appLinks : publicLinks;
+  const links = user
+    ? [
+        appLinks[0],
+        ...(isAdmin ? [{ href: '/app/admin/password-resets', label: 'Reset Password' }] : []),
+        ...appLinks.slice(1),
+      ]
+    : publicLinks;
 
   const handleLogout = async () => {
     router.push('/public');
