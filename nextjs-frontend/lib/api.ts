@@ -102,6 +102,21 @@ export interface ForgotPasswordResponse {
   expiresAt?: string;
 }
 
+export interface PasswordResetRequest {
+  id: string;
+  userId: string;
+  username: string;
+  role: Role;
+  status: 'pending' | 'resolved';
+  requestedAt: string;
+  resolvedAt?: string | null;
+}
+
+export interface AdminPasswordResetToken {
+  token: string;
+  expiresAt: string;
+}
+
 export const forgotPassword = (username: string) =>
   req<ForgotPasswordResponse>('/auth/forgot-password', { method: 'POST', body: JSON.stringify({ username }) });
 
@@ -116,6 +131,12 @@ export const getSetupStatus = () => req<{ available: boolean }>('/auth/setup-sta
 export const logout = () => req<{ message: string }>('/auth/logout', { method: 'POST' });
 
 export const getMe = () => req<AuthSession>('/auth/me');
+
+export const getPasswordResetRequests = (status: 'pending' | 'resolved' | 'all' = 'pending') =>
+  req<PasswordResetRequest[]>(`/users/password-resets?status=${status}`);
+
+export const issuePasswordResetToken = (userId: string) =>
+  req<AdminPasswordResetToken>(`/users/${encodeURIComponent(userId)}/password-reset-token`, { method: 'POST' });
 
 export const getMotors = (scope: 'all' | 'shared' | 'mine' = 'all') =>
   req<Motor[]>(`/motors?scope=${scope}`);
