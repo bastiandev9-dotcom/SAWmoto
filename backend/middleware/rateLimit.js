@@ -32,9 +32,18 @@ const resetPasswordLimiter = rateLimit({
   message: { message: 'Terlalu banyak percobaan reset password, coba lagi nanti' },
 });
 
+const passwordResetPollLimiter = rateLimit({
+  windowMs: Number(process.env.PASSWORD_RESET_RATE_LIMIT_WINDOW_MS || 15 * 60 * 1000),
+  limit: Number(process.env.PASSWORD_RESET_POLL_RATE_LIMIT_MAX || 600),
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  message: { message: 'Terlalu banyak pengecekan status reset, coba lagi nanti' },
+});
+
 module.exports = {
   apiLimiter,
   authLimiter,
   forgotPasswordLimiter,
   resetPasswordLimiter,
+  passwordResetPollLimiter,
 };
