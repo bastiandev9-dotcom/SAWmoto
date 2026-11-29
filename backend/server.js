@@ -13,9 +13,14 @@ const PORT = process.env.PORT || 3000;
 const isProduction = process.env.NODE_ENV === 'production';
 const corsOrigin = (process.env.CORS_ORIGIN || 'http://localhost:3001').trim();
 const allowedOrigins = corsOrigin.split(',').map((origin) => origin.trim()).filter(Boolean);
+const trustProxy = (process.env.TRUST_PROXY || '').trim();
 
 if (isProduction && (!corsOrigin || corsOrigin === '*' || allowedOrigins.includes('*'))) {
   throw new Error('CORS_ORIGIN wajib berisi origin eksplisit di produksi');
+}
+
+if (trustProxy) {
+  app.set('trust proxy', /^\d+$/.test(trustProxy) ? Number(trustProxy) : trustProxy);
 }
 
 app.use(helmet({ contentSecurityPolicy: false }));

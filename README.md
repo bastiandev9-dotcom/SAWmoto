@@ -109,6 +109,7 @@ Gunakan `postgres` sebagai maintenance database jika belum yakin database `sawmo
 
 ## Dokumentasi Lanjutan
 
+- [`DEPLOYMENT.md`](DEPLOYMENT.md) — deploy production di Vercel, Railway, dan Neon.
 - [`backend/README.md`](backend/README.md) — endpoint API, autentikasi, migrasi, testing, deployment.
 - [`nextjs-frontend/README.md`](nextjs-frontend/README.md) — halaman, komponen, integrasi API.
 - [`database/README.md`](database/README.md) — konfigurasi database, database test, backup, dan restore.
