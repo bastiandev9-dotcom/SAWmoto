@@ -1,6 +1,11 @@
 const express = require('express');
 const router = express.Router();
-const { authLimiter, forgotPasswordLimiter, resetPasswordLimiter } = require('../middleware/rateLimit');
+const {
+  authLimiter,
+  forgotPasswordLimiter,
+  resetPasswordLimiter,
+  passwordResetPollLimiter,
+} = require('../middleware/rateLimit');
 const { optionalAuth, requireAuth, requireCsrf } = require('../middleware/auth');
 const authService = require('../services/authService');
 const passwordResetService = require('../services/passwordResetService');
@@ -120,7 +125,7 @@ router.post('/forgot-password', forgotPasswordLimiter, async (req, res) => {
     const payload = {
       message: issueToken
         ? 'Permintaan reset diproses. Gunakan token untuk membuat password baru.'
-        : 'Jika username terdaftar, permintaan reset telah dicatat. Hubungi admin untuk mereset password.',
+        : 'Jika username terdaftar, permintaan reset telah dicatat. Tetap buka halaman ini sampai admin menyetujui.',
     };
 
     if (issueToken && result?.token) {
@@ -128,10 +133,28 @@ router.post('/forgot-password', forgotPasswordLimiter, async (req, res) => {
       payload.expiresAt = result.expiresAt;
     }
 
+    if (!issueToken && result?.requestToken) {
+      payload.requestToken = result.requestToken;
+    }
+
+    res.set('Cache-Control', 'no-store');
     return res.status(202).json(payload);
   } catch (error) {
     console.error('Permintaan reset password gagal:', error.message);
     return res.status(500).json({ message: 'Gagal memproses permintaan reset password' });
+  }
+});
+
+router.post('/password-reset-poll', passwordResetPollLimiter, async (req, res) => {
+  try {
+    const result = await passwordResetService.pollResetRequest({
+      requestToken: req.body?.requestToken,
+    });
+    res.set('Cache-Control', 'no-store');
+    return res.json(result);
+  } catch (error) {
+    console.error('Polling reset password gagal:', error.message);
+    return res.status(500).json({ message: 'Gagal memeriksa status reset password' });
   }
 });
 

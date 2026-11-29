@@ -11,14 +11,18 @@ export default function ResetPasswordPage() {
   const router = useRouter();
   const { showToast } = useToast();
   const [token, setToken] = useState('');
+  const [expiresAt, setExpiresAt] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
 
   useEffect(() => {
-    const value = new URLSearchParams(window.location.search).get('token');
+    const params = new URLSearchParams(window.location.search);
+    const value = params.get('token');
+    const expiry = params.get('expiresAt');
     if (value) setToken(value);
+    if (expiry) setExpiresAt(expiry);
   }, []);
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
@@ -62,6 +66,11 @@ export default function ResetPasswordPage() {
       )}
     >
       <form onSubmit={handleSubmit}>
+        {expiresAt && (
+          <p className="auth-note" style={{ marginBottom: '1rem' }}>
+            Token berlaku sampai {new Date(expiresAt).toLocaleString('id-ID')}.
+          </p>
+        )}
         <div className="form-group">
           <label htmlFor="token">Token Reset</label>
           <input

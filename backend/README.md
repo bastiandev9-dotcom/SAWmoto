@@ -152,14 +152,17 @@ Ada dua mode:
    - `POST /api/auth/reset-password` menerima `{ token, newPassword }`; token sekali pakai dan kedaluwarsa 15 menit.
    - Aktif otomatis saat `NODE_ENV !== production` atau `SHOW_RESET_TOKEN=true`.
 
-2. **Admin-assisted (production fallback)**
-   - Jika `SHOW_RESET_TOKEN=false`, token tidak dikirim ke frontend.
-   - Permintaan tetap masuk ke tabel `password_reset_requests` dengan status `pending`.
-   - Admin mereset password lewat CLI/API.
+2. **Halaman tunggu + polling (production)**
+   - Jika `SHOW_RESET_TOKEN=false`, `POST /api/auth/forgot-password` membuat request + `requestToken` (disimpan sebagai hash), tanpa mengembalikan `resetToken`.
+   - User tetap di halaman tunggu; frontend polling `POST /api/auth/password-reset-poll`.
+   - Admin membuka `/app/admin/password-resets` dan menyetujui request melalui `POST /api/users/:id/password-reset-approve`.
+   - Pada polling berikutnya, backend membuat token reset sekali pakai (berlaku 10 menit) dan mengirimkannya ke tab user. Frontend langsung mengarahkan ke `/public/reset-password`.
+   - Setelah reset, semua session lama dicabut. Jika tab user ditutup sebelum disetujui, admin memakai fallback CLI di bawah.
 
 Rate limit default:
 - `3` permintaan forgot-password per 15 menit per IP.
 - `5` percobaan reset-password per 15 menit per IP.
+- `600` polling status reset per 15 menit per IP.
 
 Admin melihat permintaan:
 
@@ -177,7 +180,9 @@ Perintah reset akan mengganti password, mencabut semua session user, dan menanda
 
 ```text
 GET  /api/users/password-resets?status=pending
-POST /api/users/:id/reset-password   (butuh cookie admin + x-csrf-token)
+POST /api/users/:id/password-reset-approve  (butuh cookie admin + x-csrf-token)
+POST /api/users/:id/reset-password          (fallback reset langsung)
+POST /api/auth/password-reset-poll          (polling halaman tunggu user)
 ```
 
 Endpoint autentikasi:

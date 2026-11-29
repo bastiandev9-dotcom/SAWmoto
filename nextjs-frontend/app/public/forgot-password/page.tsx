@@ -1,19 +1,91 @@
 'use client';
 
-import { FormEvent, useState } from 'react';
+import { FormEvent, useEffect, useState } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import AuthShell from '@/components/AuthShell';
-import { forgotPassword } from '@/lib/api';
+import { forgotPassword, pollPasswordReset } from '@/lib/api';
 
 const USERNAME_PATTERN = /^[a-z0-9_]{3,32}$/;
+const WAIT_KEY = 'sawmoto:reset-wait';
+const WAIT_TTL_MS = 30 * 60 * 1000;
 
 export default function ForgotPasswordPage() {
+  const router = useRouter();
   const [username, setUsername] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [message, setMessage] = useState('');
   const [resetToken, setResetToken] = useState('');
   const [expiresAt, setExpiresAt] = useState('');
+  const [requestToken, setRequestToken] = useState('');
+  const [waiting, setWaiting] = useState(false);
   const [error, setError] = useState('');
+
+  useEffect(() => {
+    const saved = sessionStorage.getItem(WAIT_KEY);
+    if (!saved) return;
+    try {
+      const parsed = JSON.parse(saved) as { requestToken?: string; username?: string; startedAt?: number };
+      if (!parsed.requestToken || !parsed.startedAt || Date.now() - parsed.startedAt > WAIT_TTL_MS) {
+        sessionStorage.removeItem(WAIT_KEY);
+        return;
+      }
+      setRequestToken(parsed.requestToken);
+      setUsername(parsed.username || '');
+      setWaiting(true);
+    } catch {
+      sessionStorage.removeItem(WAIT_KEY);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!waiting || !requestToken) return;
+
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+
+    const poll = async () => {
+      try {
+        const result = await pollPasswordReset(requestToken);
+        if (cancelled) return;
+
+        if (result.status === 'approved' && result.token) {
+          sessionStorage.removeItem(WAIT_KEY);
+          const params = new URLSearchParams({ token: result.token });
+          if (result.expiresAt) params.set('expiresAt', result.expiresAt);
+          router.replace(`/public/reset-password?${params.toString()}`);
+          return;
+        }
+
+        if (result.status === 'delivered') {
+          sessionStorage.removeItem(WAIT_KEY);
+          setWaiting(false);
+          setRequestToken('');
+          setMessage('Token sudah dibuat, tetapi halaman ini tidak menerimanya. Silakan minta reset ulang.');
+          return;
+        }
+      } catch {
+        // Tetap polling; gangguan jaringan sementara tidak menghentikan proses.
+      }
+
+      if (!cancelled) timer = setTimeout(poll, 5000);
+    };
+
+    poll();
+
+    return () => {
+      cancelled = true;
+      if (timer) clearTimeout(timer);
+    };
+  }, [waiting, requestToken, router]);
+
+  const cancelWaiting = () => {
+    sessionStorage.removeItem(WAIT_KEY);
+    setWaiting(false);
+    setRequestToken('');
+    setMessage('');
+    setError('');
+  };
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -21,6 +93,9 @@ export default function ForgotPasswordPage() {
     setMessage('');
     setResetToken('');
     setExpiresAt('');
+    setRequestToken('');
+    setWaiting(false);
+    sessionStorage.removeItem(WAIT_KEY);
 
     const normalizedUsername = username.trim().toLowerCase();
     if (!USERNAME_PATTERN.test(normalizedUsername)) {
@@ -32,9 +107,21 @@ export default function ForgotPasswordPage() {
     try {
       const result = await forgotPassword(normalizedUsername);
       setMessage(result.message);
+
       if (result.resetToken) {
         setResetToken(result.resetToken);
         setExpiresAt(result.expiresAt || '');
+        return;
+      }
+
+      if (result.requestToken) {
+        setRequestToken(result.requestToken);
+        setWaiting(true);
+        sessionStorage.setItem(WAIT_KEY, JSON.stringify({
+          requestToken: result.requestToken,
+          username: normalizedUsername,
+          startedAt: Date.now(),
+        }));
       }
     } catch (requestError) {
       setError(requestError instanceof Error ? requestError.message : 'Gagal mengirim permintaan reset');
@@ -47,14 +134,25 @@ export default function ForgotPasswordPage() {
     <AuthShell
       badge="Pemulihan Akun"
       title="Lupa Password"
-      subtitle="Masukkan username Anda. Jika token reset tersedia, token akan ditampilkan di halaman ini."
+      subtitle="Masukkan username Anda. Admin akan menyetujui permintaan dan token dikirim otomatis ke halaman ini."
       footer={(
         <>
           Ingat password? <Link href="/public/login">Kembali ke login</Link>
         </>
       )}
     >
-      {message ? (
+      {waiting ? (
+        <div className="auth-closed">
+          <p className="auth-success" role="status">Permintaan reset sudah dikirim.</p>
+          <p className="auth-note">
+            Menunggu admin menyetujui permintaan{username ? ` untuk ${username}` : ''}. Jangan tutup halaman ini;
+            token akan diterima otomatis di sini.
+          </p>
+          <button type="button" onClick={cancelWaiting} className="btn-secondary" style={{ cursor: 'pointer' }}>
+            Batalkan
+          </button>
+        </div>
+      ) : message ? (
         <div className="auth-closed">
           <p className="auth-success" role="status">{message}</p>
 
@@ -78,7 +176,7 @@ export default function ForgotPasswordPage() {
             </>
           ) : (
             <p className="auth-note">
-              Hubungi admin untuk mendapatkan password baru. Setelah direset, semua session lama Anda akan berakhir.
+              Hubungi admin untuk menyetujui permintaan reset Anda.
             </p>
           )}
 

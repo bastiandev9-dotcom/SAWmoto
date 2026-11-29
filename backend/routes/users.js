@@ -36,26 +36,24 @@ router.get('/password-resets', async (req, res) => {
   }
 });
 
-router.post('/:id/password-reset-token', requireCsrf, async (req, res) => {
+router.post('/:id/password-reset-approve', requireCsrf, async (req, res) => {
   try {
-    const result = await passwordResetService.issueResetTokenForUser({
-      userId: req.params.id,
-      ip: req.ip,
-      userAgent: req.get('user-agent'),
-    });
-    if (!result) return res.status(404).json({ message: 'User tidak ditemukan atau tidak aktif' });
+    const approved = await passwordResetService.approveResetRequest({ userId: req.params.id });
+    if (!approved) {
+      return res.status(404).json({ message: 'Tidak ada permintaan reset password yang menunggu' });
+    }
 
     await recordAudit(req, {
-      action: 'user.password_reset_token_issued',
+      action: 'user.password_reset_approved',
       entityType: 'user',
-      entityId: result.user.id,
+      entityId: approved.user_id,
     });
 
     res.set('Cache-Control', 'no-store');
-    res.json({ token: result.token, expiresAt: result.expiresAt });
+    res.json({ message: 'Permintaan disetujui. User akan menerima token di halaman tunggu.' });
   } catch (error) {
     console.error(error);
-    res.status(500).json({ message: 'Gagal membuat token reset password' });
+    res.status(500).json({ message: 'Gagal menyetujui permintaan reset password' });
   }
 });
 

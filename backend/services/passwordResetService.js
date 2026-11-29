@@ -16,14 +16,15 @@ async function requestReset({ username, ip, userAgent }, { issueToken = true } =
   const normalized = typeof username === 'string' ? username.trim().toLowerCase() : '';
   const token = issueToken ? generateToken() : null;
   const expiresAt = issueToken ? resetTokenExpiry() : null;
+  const requestToken = issueToken ? null : generateToken();
 
   if (!USERNAME_PATTERN.test(normalized)) {
-    return { user: null, token, expiresAt };
+    return { user: null, token, expiresAt, requestToken };
   }
 
   const user = await userRepository.findByUsername(normalized);
   if (!user || !user.is_active) {
-    return { user: null, token, expiresAt };
+    return { user: null, token, expiresAt, requestToken };
   }
 
   if (issueToken) {
@@ -35,7 +36,12 @@ async function requestReset({ username, ip, userAgent }, { issueToken = true } =
       userAgent,
     });
   } else {
-    await passwordResetRepository.createPending({ userId: user.id, ip, userAgent });
+    await passwordResetRepository.createOrRotatePendingWithSecret({
+      userId: user.id,
+      requestSecretHash: hashToken(requestToken),
+      ip,
+      userAgent,
+    });
   }
 
   await auditRepository.create({
@@ -47,24 +53,33 @@ async function requestReset({ username, ip, userAgent }, { issueToken = true } =
     userAgent,
   });
 
-  return { user: userRepository.mapUser(user), token, expiresAt };
+  return { user: userRepository.mapUser(user), token, expiresAt, requestToken };
 }
 
-async function issueResetTokenForUser({ userId, ip, userAgent }) {
-  const user = await userRepository.findById(userId);
-  if (!user || !user.is_active) return null;
+async function approveResetRequest({ userId }) {
+  return passwordResetRepository.approvePendingByUserId(userId);
+}
+
+async function pollResetRequest({ requestToken }) {
+  if (typeof requestToken !== 'string' || !TOKEN_PATTERN.test(requestToken)) {
+    return { status: 'waiting' };
+  }
+
+  const requestSecretHash = hashToken(requestToken);
+  const request = await passwordResetRepository.findPendingBySecretHash(requestSecretHash);
+  if (!request || !request.approved_at) return { status: 'waiting' };
+  if (request.token_hash) return { status: 'delivered' };
 
   const token = generateToken();
   const expiresAt = resetTokenExpiry();
-  await passwordResetRepository.createOrRotatePending({
-    userId: user.id,
+  const issued = await passwordResetRepository.issueTokenForSecretHash({
+    requestSecretHash,
     tokenHash: hashToken(token),
     expiresAt,
-    ip,
-    userAgent,
   });
 
-  return { user: userRepository.mapUser(user), token, expiresAt };
+  if (!issued) return { status: 'delivered' };
+  return { status: 'approved', token, expiresAt };
 }
 
 async function listRequests(options = {}) {
@@ -133,7 +148,8 @@ async function resetPasswordByUsername({ username, newPassword, actorUserId = nu
 
 module.exports = {
   requestReset,
-  issueResetTokenForUser,
+  approveResetRequest,
+  pollResetRequest,
   listRequests,
   resetPasswordWithToken,
   resetPasswordForUser,
