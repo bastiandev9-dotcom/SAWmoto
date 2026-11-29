@@ -1,7 +1,18 @@
 import type { NextConfig } from "next";
 
+const backendUrl = process.env.BACKEND_URL?.trim().replace(/\/+$/, '');
+
 const nextConfig: NextConfig = {
   poweredByHeader: false,
+  async rewrites() {
+    if (!backendUrl) return [];
+    return [
+      {
+        source: '/api/:path*',
+        destination: `${backendUrl}/api/:path*`,
+      },
+    ];
+  },
   async headers() {
     return [
       {
