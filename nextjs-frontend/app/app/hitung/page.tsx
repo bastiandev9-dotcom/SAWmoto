@@ -3,6 +3,7 @@ import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { useToast } from '@/components/Toast';
 import TableScroll from '@/components/TableScroll';
+import { useSawResult } from '@/components/SawResultProvider';
 import { getMotors, getKriteria, calculateSAW, Motor, Kriteria, RankedMotor } from '@/lib/api';
 import { TiArrowLeft, TiArrowRight } from "react-icons/ti";
 import { MdOutlineCheck, MdWarning } from "react-icons/md";
@@ -25,6 +26,7 @@ const priorityLabel = (value: number) => {
 
 export default function HitungPage() {
   const { showToast } = useToast();
+  const { setResult: setStoredResult, clearResult } = useSawResult();
   const [motors, setMotors] = useState<Motor[]>([]);
   const [kriteria, setKriteria] = useState<Kriteria[]>([]);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
@@ -35,7 +37,7 @@ export default function HitungPage() {
   const [normalized, setNormalized] = useState<RankedMotor[]>([]);
 
   useEffect(() => {
-    localStorage.removeItem('sawResult');
+    clearResult();
     Promise.all([getMotors(), getKriteria()]).then(([data, kri]) => {
       setMotors(data);
       setKriteria(kri);
@@ -57,7 +59,7 @@ export default function HitungPage() {
     });
     setNormalized(result);
     setSawResult(result);
-    localStorage.setItem('sawResult', JSON.stringify(result));
+    setStoredResult(result);
   };
 
   const goStep = async (s: Step) => {
@@ -270,7 +272,7 @@ export default function HitungPage() {
             </div>
             <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '1.5rem' }}>
               {btnPrev(2)}
-              <Link href="/app/hasil" onClick={() => localStorage.setItem('sawResult', JSON.stringify(sawResult))} style={{ padding: '0.7rem 1.8rem', background: 'var(--accent)', color: '#0a0a0f', borderRadius: 'var(--radius)', textDecoration: 'none', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '5px' }}>Lihat Ranking Penuh <TiArrowRight size={25}/></Link>
+              <Link href="/app/hasil" style={{ padding: '0.7rem 1.8rem', background: 'var(--accent)', color: '#0a0a0f', borderRadius: 'var(--radius)', textDecoration: 'none', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '5px' }}>Lihat Ranking Penuh <TiArrowRight size={25}/></Link>
             </div>
           </div>
         )}
