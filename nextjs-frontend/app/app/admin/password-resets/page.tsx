@@ -5,17 +5,10 @@ import Link from 'next/link';
 import { useAuth } from '@/components/AuthProvider';
 import { useToast } from '@/components/Toast';
 import {
+  approvePasswordReset,
   getPasswordResetRequests,
-  issuePasswordResetToken,
   PasswordResetRequest,
 } from '@/lib/api';
-
-type IssuedToken = {
-  username: string;
-  token: string;
-  expiresAt: string;
-  link: string;
-};
 
 const fmtDate = (value: string) => new Date(value).toLocaleString('id-ID');
 const roleClass = (role: string) => role === 'admin' ? 'type-moped' : role === 'viewer' ? 'type-matic' : 'type-sport';
@@ -25,8 +18,7 @@ export default function PasswordResetsPage() {
   const { showToast } = useToast();
   const [requests, setRequests] = useState<PasswordResetRequest[]>([]);
   const [fetching, setFetching] = useState(true);
-  const [issuingId, setIssuingId] = useState('');
-  const [issued, setIssued] = useState<IssuedToken | null>(null);
+  const [approvingId, setApprovingId] = useState('');
 
   const load = useCallback(async () => {
     setFetching(true);
@@ -43,31 +35,16 @@ export default function PasswordResetsPage() {
     if (!loading && isAdmin) load();
   }, [loading, isAdmin, load]);
 
-  const handleIssue = async (request: PasswordResetRequest) => {
-    setIssuingId(request.userId);
+  const handleApprove = async (request: PasswordResetRequest) => {
+    setApprovingId(request.userId);
     try {
-      const result = await issuePasswordResetToken(request.userId);
-      setIssued({
-        username: request.username,
-        token: result.token,
-        expiresAt: result.expiresAt,
-        link: `${window.location.origin}/public/reset-password?token=${encodeURIComponent(result.token)}`,
-      });
+      await approvePasswordReset(request.userId);
       await load();
-      showToast('Token reset dibuat', 'success');
+      showToast('Disetujui. User akan menerima token di halaman tunggu.', 'success');
     } catch (error) {
-      showToast(error instanceof Error ? error.message : 'Gagal membuat token', 'error');
+      showToast(error instanceof Error ? error.message : 'Gagal menyetujui permintaan', 'error');
     } finally {
-      setIssuingId('');
-    }
-  };
-
-  const copy = async (value: string, label: string) => {
-    try {
-      await navigator.clipboard.writeText(value);
-      showToast(`${label} disalin`, 'success');
-    } catch {
-      showToast('Gagal menyalin. Salin manual dari kotak.', 'error');
+      setApprovingId('');
     }
   };
 
@@ -94,43 +71,12 @@ export default function PasswordResetsPage() {
       <div className="page-hero">
         <div className="hero-badge">Admin</div>
         <h1>Permintaan Reset Password</h1>
-        <p>Buat token reset untuk user yang lupa password, lalu kirim token atau link tersebut secara manual.</p>
+        <p>Setujui permintaan user. Token akan dikirim otomatis ke halaman tunggu user dan berlaku 10 menit.</p>
       </div>
 
       <div className="section" style={{ paddingTop: '2rem' }}>
-        {issued && (
-          <div className="card" style={{ marginBottom: '1.5rem', borderColor: 'var(--accent)' }}>
-            <div className="card-title">Token Siap Dikirim</div>
-            <p style={{ color: 'var(--text-muted)', marginBottom: '0.8rem' }}>
-              Untuk <strong style={{ color: 'var(--text)' }}>{issued.username}</strong>. Berlaku sampai {fmtDate(issued.expiresAt)}.
-            </p>
-            <div className="form-group">
-              <label htmlFor="issued-token">Token</label>
-              <input id="issued-token" readOnly value={issued.token} style={{ fontFamily: 'var(--font-mono)', fontSize: '0.78rem' }} />
-            </div>
-            <div className="form-group">
-              <label htmlFor="issued-link">Link Reset</label>
-              <input id="issued-link" readOnly value={issued.link} style={{ fontSize: '0.78rem' }} />
-            </div>
-            <div style={{ display: 'flex', gap: '0.6rem', flexWrap: 'wrap' }}>
-              <button type="button" className="filter-btn active" style={{ cursor: 'pointer' }} onClick={() => copy(issued.token, 'Token')}>
-                Salin Token
-              </button>
-              <button type="button" className="filter-btn active" style={{ cursor: 'pointer' }} onClick={() => copy(issued.link, 'Link')}>
-                Salin Link
-              </button>
-              <button type="button" className="filter-btn" style={{ cursor: 'pointer' }} onClick={() => setIssued(null)}>
-                Tutup
-              </button>
-            </div>
-            <p style={{ color: 'var(--text-muted)', fontSize: '0.78rem', marginTop: '0.8rem' }}>
-              Token hanya tampil sekali. Membuat token baru akan membatalkan token sebelumnya.
-            </p>
-          </div>
-        )}
-
         <div className="card">
-          <div className="card-title">Menunggu Reset</div>
+          <div className="card-title">Menunggu Persetujuan</div>
           <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: '1rem' }}>
             <button type="button" className="filter-btn" style={{ cursor: 'pointer' }} onClick={load} disabled={fetching}>
               {fetching ? 'Memuat...' : 'Muat Ulang'}
@@ -155,21 +101,37 @@ export default function PasswordResetsPage() {
                     </div>
                     <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
                       Diminta {fmtDate(request.requestedAt)}
+                      {request.approvedAt
+                        ? ` · Disetujui ${fmtDate(request.approvedAt)}`
+                        : ''}
                     </div>
                   </div>
                   <button
                     type="button"
                     className="btn-primary"
                     style={{ padding: '0.55rem 1rem', fontSize: '0.82rem', cursor: 'pointer' }}
-                    disabled={issuingId === request.userId}
-                    onClick={() => handleIssue(request)}
+                    disabled={approvingId === request.userId}
+                    onClick={() => handleApprove(request)}
                   >
-                    {issuingId === request.userId ? 'Membuat...' : 'Buat Token'}
+                    {approvingId === request.userId
+                      ? 'Memproses...'
+                      : request.approvedAt ? 'Setujui Ulang' : 'Setujui'}
                   </button>
                 </div>
               ))}
             </div>
           )}
+        </div>
+
+        <div className="card" style={{ marginTop: '1.5rem' }}>
+          <div className="card-title">Catatan</div>
+          <p style={{ color: 'var(--text-muted)', fontSize: '0.86rem' }}>
+            User harus tetap membuka halaman tunggu sampai disetujui. Jika halaman sudah ditutup, minta user
+            mengirim permintaan ulang atau reset password lewat CLI admin.
+          </p>
+          <p style={{ color: 'var(--text-muted)', fontSize: '0.86rem', marginTop: '0.5rem' }}>
+            “Setujui Ulang” akan membatalkan token yang belum dipakai dan membuat token baru saat user melakukan polling.
+          </p>
         </div>
       </div>
     </>

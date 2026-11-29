@@ -99,6 +99,7 @@ export const setupAdmin = (username: string, password: string) =>
 export interface ForgotPasswordResponse {
   message: string;
   resetToken?: string;
+  requestToken?: string;
   expiresAt?: string;
 }
 
@@ -109,12 +110,14 @@ export interface PasswordResetRequest {
   role: Role;
   status: 'pending' | 'resolved';
   requestedAt: string;
+  approvedAt?: string | null;
   resolvedAt?: string | null;
 }
 
-export interface AdminPasswordResetToken {
-  token: string;
-  expiresAt: string;
+export interface PasswordResetPollResponse {
+  status: 'waiting' | 'approved' | 'delivered';
+  token?: string;
+  expiresAt?: string;
 }
 
 export const forgotPassword = (username: string) =>
@@ -135,8 +138,14 @@ export const getMe = () => req<AuthSession>('/auth/me');
 export const getPasswordResetRequests = (status: 'pending' | 'resolved' | 'all' = 'pending') =>
   req<PasswordResetRequest[]>(`/users/password-resets?status=${status}`);
 
-export const issuePasswordResetToken = (userId: string) =>
-  req<AdminPasswordResetToken>(`/users/${encodeURIComponent(userId)}/password-reset-token`, { method: 'POST' });
+export const approvePasswordReset = (userId: string) =>
+  req<{ message: string }>(`/users/${encodeURIComponent(userId)}/password-reset-approve`, { method: 'POST' });
+
+export const pollPasswordReset = (requestToken: string) =>
+  req<PasswordResetPollResponse>('/auth/password-reset-poll', {
+    method: 'POST',
+    body: JSON.stringify({ requestToken }),
+  });
 
 export const getMotors = (scope: 'all' | 'shared' | 'mine' = 'all') =>
   req<Motor[]>(`/motors?scope=${scope}`);
