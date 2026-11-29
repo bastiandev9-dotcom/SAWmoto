@@ -147,9 +147,17 @@ router.post('/forgot-password', forgotPasswordLimiter, async (req, res) => {
 
 router.post('/password-reset-poll', passwordResetPollLimiter, async (req, res) => {
   try {
-    const result = await passwordResetService.pollResetRequest({
-      requestToken: req.body?.requestToken,
-    });
+    const requestToken = req.body?.requestToken;
+    const configuredWait = Number(process.env.PASSWORD_RESET_POLL_WAIT_MS);
+    const waitMs = Number.isFinite(configuredWait) ? Math.min(Math.max(configuredWait, 0), 15000) : 10000;
+    const deadline = Date.now() + waitMs;
+
+    let result = await passwordResetService.pollResetRequest({ requestToken });
+    while (result.status === 'waiting' && Date.now() < deadline) {
+      await new Promise((resolve) => setTimeout(resolve, 1000));
+      result = await passwordResetService.pollResetRequest({ requestToken });
+    }
+
     res.set('Cache-Control', 'no-store');
     return res.json(result);
   } catch (error) {

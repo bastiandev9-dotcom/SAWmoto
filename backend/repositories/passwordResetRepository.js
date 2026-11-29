@@ -66,7 +66,8 @@ async function findPendingBySecretHash(requestSecretHash) {
     `SELECT id, user_id, approved_at, token_hash, expires_at
      FROM password_reset_requests
      WHERE request_secret_hash = $1
-       AND status = 'pending'`,
+       AND status = 'pending'
+       AND requested_at > CURRENT_TIMESTAMP - INTERVAL '24 hours'`,
     [requestSecretHash],
   );
   return result.rows[0] || null;
@@ -78,6 +79,7 @@ async function approvePendingByUserId(userId) {
      SET approved_at = CURRENT_TIMESTAMP, token_hash = NULL, expires_at = NULL
      WHERE user_id = $1
        AND status = 'pending'
+       AND requested_at > CURRENT_TIMESTAMP - INTERVAL '24 hours'
      RETURNING id, user_id, approved_at`,
     [userId],
   );
@@ -92,6 +94,7 @@ async function issueTokenForSecretHash({ requestSecretHash, tokenHash, expiresAt
        AND status = 'pending'
        AND approved_at IS NOT NULL
        AND token_hash IS NULL
+       AND requested_at > CURRENT_TIMESTAMP - INTERVAL '24 hours'
      RETURNING id, user_id, expires_at`,
     [requestSecretHash, tokenHash, expiresAt],
   );
@@ -139,6 +142,9 @@ async function findAll({ status = 'pending', limit = 100, offset = 0 } = {}) {
   if (status !== 'all') {
     params.push(status);
     conditions.push(`r.status = $${params.length}`);
+  }
+  if (status === 'pending') {
+    conditions.push("r.requested_at > CURRENT_TIMESTAMP - INTERVAL '24 hours'");
   }
   params.push(limit);
   const limitIndex = params.length;
