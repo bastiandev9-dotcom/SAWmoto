@@ -276,6 +276,8 @@ body > * { position: relative; z-index: 1; }
 
 /* ===== TABLE ===== */
 .table-container { overflow-x: auto; border-radius: var(--radius); border: 1px solid var(--border); }
+.table-container.scroll-y { overflow-y: auto; overscroll-behavior: contain; }
+.table-container.scroll-y thead th { position: sticky; top: 0; z-index: 1; }
 .table-scroll-shell { position: relative; }
 .table-fade {
   position: absolute;
@@ -305,6 +307,12 @@ body > * { position: relative; z-index: 1; }
   color: var(--text-muted);
   font-size: 0.72rem;
 }
+.table-scroll-note {
+  margin-top: 0.45rem;
+  text-align: center;
+  color: var(--text-muted);
+  font-size: 0.72rem;
+}
 @media (max-width: 768px) {
   .table-scroll-hint { display: block; }
 }
@@ -315,7 +323,7 @@ thead th {
   text-transform: uppercase; border-bottom: 1px solid var(--border); white-space: nowrap;
   cursor: pointer; user-select: none; transition: background 0.2s;
 }
-thead th:hover { background: rgba(245,200,66,0.08); }
+thead th:hover { background: color-mix(in srgb, var(--accent) 8%, var(--surface2)); }
 tbody tr { border-bottom: 1px solid var(--border); transition: all 0.25s; }
 tbody tr:last-child { border-bottom: none; }
 tbody tr:hover { background: rgba(245,200,66,0.04); transform: translateX(4px); }

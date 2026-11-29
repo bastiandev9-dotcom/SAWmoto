@@ -212,21 +212,21 @@ export default function HitungPage() {
         {step === 2 && normalized.length > 0 && (
           <div>
             <div className="section-label">Matriks Keputusan Awal (X)</div>
-            <TableScroll style={{ marginBottom: '2rem' }}>
+            <TableScroll style={{ marginBottom: '2rem' }} maxRows={5}>
               <table style={{ width: '100%' }}>
                 <thead><tr><th>Alternatif</th>{kriteria.map(k => <th key={k.id}>{k.id} — {k.label}</th>)}</tr></thead>
                 <tbody>{normalized.map(m => <tr key={m.id}><td><strong>{m.nama}</strong></td>{kriteria.map(k => <td key={k.id} style={{ fontFamily: 'var(--font-mono)' }}>{k.key === 'harga' ? fmt(m[k.key] as number) : m[k.key]}</td>)}</tr>)}</tbody>
               </table>
             </TableScroll>
             <div className="section-label">Matriks Normalisasi (R)</div>
-            <TableScroll style={{ marginBottom: '2rem' }}>
+            <TableScroll style={{ marginBottom: '2rem' }} maxRows={5}>
               <table style={{ width: '100%' }}>
                 <thead><tr><th>Alternatif</th>{kriteria.map(k => <th key={k.id}>r_{k.key}</th>)}</tr></thead>
                 <tbody>{normalized.map(m => <tr key={m.id}><td><strong>{m.nama}</strong></td>{kriteria.map(k => <td key={k.id} style={{ fontFamily: 'var(--font-mono)' }}>{f4(m[`r_${k.key}`] as number)}</td>)}</tr>)}</tbody>
               </table>
             </TableScroll>
             <div className="section-label">Nilai Preferensi Vi = Σ(wj * rij)</div>
-            <TableScroll style={{ marginBottom: '2rem' }}>
+            <TableScroll style={{ marginBottom: '2rem' }} maxRows={5}>
               <table style={{ width: '100%' }}>
                 <thead><tr><th>Rank</th><th>Alternatif</th>{kriteria.map(k => <th key={k.id}>w_{k.key} * r_{k.key}</th>)}<th>Vi</th></tr></thead>
                 <tbody>{sawResult.map((m, i) => (
