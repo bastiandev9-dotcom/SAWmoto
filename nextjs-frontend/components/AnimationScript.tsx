@@ -174,17 +174,6 @@ export default function AnimationScript() {
         progressBar.style.width = Math.min(pct, 100) + '%';
       });
 
-      // 10. PAGE TRANSITION
-      document.querySelectorAll<HTMLAnchorElement>('a[href^="/"]').forEach(link => {
-        link.addEventListener('click', e => {
-          if (link.target === '_blank') return;
-          e.preventDefault();
-          const href = link.href;
-          document.body.style.transition = 'opacity 0.25s ease';
-          document.body.style.opacity = '0';
-          setTimeout(() => { window.location.href = href; }, 250);
-        });
-      });
       document.body.style.opacity = '0';
       document.body.style.transition = 'opacity 0.4s ease';
       requestAnimationFrame(() => { document.body.style.opacity = '1'; });
