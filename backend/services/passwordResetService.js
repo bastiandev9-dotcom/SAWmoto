@@ -50,6 +50,23 @@ async function requestReset({ username, ip, userAgent }, { issueToken = true } =
   return { user: userRepository.mapUser(user), token, expiresAt };
 }
 
+async function issueResetTokenForUser({ userId, ip, userAgent }) {
+  const user = await userRepository.findById(userId);
+  if (!user || !user.is_active) return null;
+
+  const token = generateToken();
+  const expiresAt = resetTokenExpiry();
+  await passwordResetRepository.createOrRotatePending({
+    userId: user.id,
+    tokenHash: hashToken(token),
+    expiresAt,
+    ip,
+    userAgent,
+  });
+
+  return { user: userRepository.mapUser(user), token, expiresAt };
+}
+
 async function listRequests(options = {}) {
   return passwordResetRepository.findAll(options);
 }
@@ -116,6 +133,7 @@ async function resetPasswordByUsername({ username, newPassword, actorUserId = nu
 
 module.exports = {
   requestReset,
+  issueResetTokenForUser,
   listRequests,
   resetPasswordWithToken,
   resetPasswordForUser,

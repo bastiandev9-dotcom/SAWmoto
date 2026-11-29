@@ -27,6 +27,9 @@ test('integrasi API, PostgreSQL, autentikasi, CSRF, dan isolasi motor', { skip: 
   const motorRepository = require('../../repositories/motorRepository');
   const kriteriaRepository = require('../../repositories/kriteriaRepository');
   const userRepository = require('../../repositories/userRepository');
+  const passwordResetRepository = require('../../repositories/passwordResetRepository');
+  const passwordResetService = require('../../services/passwordResetService');
+  const { hashToken } = require('../../lib/auth');
   const { start } = require('../../server');
 
   let server;
@@ -416,6 +419,56 @@ test('integrasi API, PostgreSQL, autentikasi, CSRF, dan isolasi motor', { skip: 
 
     const pendingAfterUnknown = await fetch(`${baseUrl}/api/users/password-resets`, { headers: { cookie: cookies } });
     assert.deepEqual(await pendingAfterUnknown.json(), []);
+
+    await passwordResetRepository.createPending({ userId: userOne.id, ip: null, userAgent: null });
+
+    const pendingForToken = await fetch(`${baseUrl}/api/users/password-resets`, { headers: { cookie: cookies } });
+    assert.equal(pendingForToken.status, 200);
+    assert.ok((await pendingForToken.json()).some((request) => request.userId === userOne.id));
+
+    const anonymousTokenIssue = await fetch(`${baseUrl}/api/users/${userOne.id}/password-reset-token`, { method: 'POST' });
+    assert.equal(anonymousTokenIssue.status, 401);
+
+    const userTwoNewCookies = getCookies(userTwoNewLogin);
+    const userTwoNewBody = await userTwoNewLogin.json();
+    const forbiddenTokenIssue = await fetch(`${baseUrl}/api/users/${userOne.id}/password-reset-token`, {
+      method: 'POST',
+      headers: {
+        cookie: userTwoNewCookies,
+        'x-csrf-token': userTwoNewBody.csrfToken,
+      },
+    });
+    assert.equal(forbiddenTokenIssue.status, 403);
+
+    const issueTokenOne = await fetch(`${baseUrl}/api/users/${userOne.id}/password-reset-token`, {
+      method: 'POST',
+      headers: authHeaders,
+    });
+    assert.equal(issueTokenOne.status, 200);
+    assert.equal(issueTokenOne.headers.get('cache-control'), 'no-store');
+    const issueOneBody = await issueTokenOne.json();
+    assert.match(issueOneBody.token, /^[a-f0-9]{64}$/);
+
+    const issueTokenTwo = await fetch(`${baseUrl}/api/users/${userOne.id}/password-reset-token`, {
+      method: 'POST',
+      headers: authHeaders,
+    });
+    assert.equal(issueTokenTwo.status, 200);
+    const issueTwoBody = await issueTokenTwo.json();
+
+    const rotatedOldToken = await passwordResetRepository.findValidByTokenHash(hashToken(issueOneBody.token));
+    const rotatedNewToken = await passwordResetRepository.findValidByTokenHash(hashToken(issueTwoBody.token));
+    assert.equal(rotatedOldToken, null);
+    assert.ok(rotatedNewToken);
+
+    const adminTokenReset = await passwordResetService.resetPasswordWithToken({
+      token: issueTwoBody.token,
+      newPassword: 'admin-token-password',
+      ip: null,
+      userAgent: null,
+    });
+    assert.ok(adminTokenReset);
+    assert.equal(await passwordResetRepository.findValidByTokenHash(hashToken(issueTwoBody.token)), null);
 
     const rateLimitedForgot = await fetch(`${baseUrl}/api/auth/forgot-password`, {
       method: 'POST',
