@@ -1,7 +1,8 @@
 'use client';
 
-import { createContext, useCallback, useContext, useMemo, useState, ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, ReactNode } from 'react';
 import type { RankedMotor } from '@/lib/api';
+import { useAuth } from '@/components/AuthProvider';
 
 interface SawResultContextValue {
   result: RankedMotor[] | null;
@@ -12,7 +13,12 @@ interface SawResultContextValue {
 const SawResultContext = createContext<SawResultContextValue | undefined>(undefined);
 
 export function SawResultProvider({ children }: { children: ReactNode }) {
+  const { user } = useAuth();
   const [result, setResultState] = useState<RankedMotor[] | null>(null);
+
+  useEffect(() => {
+    setResultState(null);
+  }, [user?.id]);
 
   const setResult = useCallback((next: RankedMotor[]) => setResultState(next), []);
   const clearResult = useCallback(() => setResultState(null), []);
