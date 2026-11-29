@@ -1,8 +1,9 @@
 'use client';
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import Link from 'next/link';
 import { RankedMotor } from '@/lib/api';
 import ModalPortal from '@/components/ModalPortal';
+import { useSawResult } from '@/components/SawResultProvider';
 import { Icon } from '@iconify/react';
 import { CiCalculator2 } from "react-icons/ci";
 import { RxDoubleArrowRight } from "react-icons/rx";
@@ -12,29 +13,12 @@ const f4 = (n: number) => parseFloat(n.toFixed(4));
 const medals: Record<number, React.ReactNode> = { 1: <Icon icon="emojione:1st-place-medal" />, 2: <Icon icon="emojione:2nd-place-medal" />, 3: <Icon icon="emojione:3rd-place-medal" /> };
 
 export default function HasilPage() {
-  const [ranked, setRanked] = useState<RankedMotor[]>([]);
-  const [status, setStatus] = useState<'loading' | 'empty' | 'ready'>('loading');
+  const { result } = useSawResult();
   const [filter, setFilter] = useState('all');
   const [selected, setSelected] = useState<RankedMotor | null>(null);
+  const ranked: RankedMotor[] = result ? result.map((m, i) => ({ ...m, rank: i + 1 })) : [];
 
-  useEffect(() => {
-    const saved = localStorage.getItem('sawResult');
-    if (saved) {
-      try {
-        const parsed: RankedMotor[] = JSON.parse(saved);
-        if (Array.isArray(parsed) && parsed.length) {
-          setRanked(parsed.map((m, i) => ({ ...m, rank: i + 1 })));
-          setStatus('ready');
-          return;
-        }
-      } catch { /* data rusak -> minta hitung ulang */ }
-    }
-    setStatus('empty');
-  }, []);
-
-  if (status === 'loading') return <div style={{ padding: '4rem', textAlign: 'center' }}>Memuat data ranking...</div>;
-
-  if (status === 'empty') {
+  if (!ranked.length) {
     return (
       <div className="section" style={{ paddingTop: '4rem', textAlign: 'center' }}>
         <div style={{ fontSize: '3rem', marginBottom: '1rem' }}><CiCalculator2 /></div>
