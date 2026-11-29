@@ -26,7 +26,7 @@ const priorityLabel = (value: number) => {
 
 export default function HitungPage() {
   const { showToast } = useToast();
-  const { setResult: setStoredResult, clearResult } = useSawResult();
+  const { setResult: setStoredResult } = useSawResult();
   const [motors, setMotors] = useState<Motor[]>([]);
   const [kriteria, setKriteria] = useState<Kriteria[]>([]);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
@@ -37,7 +37,6 @@ export default function HitungPage() {
   const [normalized, setNormalized] = useState<RankedMotor[]>([]);
 
   useEffect(() => {
-    clearResult();
     Promise.all([getMotors(), getKriteria()]).then(([data, kri]) => {
       setMotors(data);
       setKriteria(kri);
