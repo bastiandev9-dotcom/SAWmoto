@@ -53,8 +53,8 @@ export default function HasilPage() {
     <>
       <div className="page-hero">
         <div className="hero-badge">Hasil SAW</div>
-        <h1>Ranking Motor Honda</h1>
-        <p>Peringkat {ranked.length} motor Honda berdasarkan metode SAW.</p>
+        <h1>Ranking Motor</h1>
+        <p>Peringkat {ranked.length} motor berdasarkan metode SAW.</p>
       </div>
 
       <div className="ranking-layout">

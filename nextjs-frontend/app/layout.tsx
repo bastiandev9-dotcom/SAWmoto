@@ -9,7 +9,7 @@ import { SawResultProvider } from '@/components/SawResultProvider';
 
 export const metadata: Metadata = {
   title: 'DSS SAW — Pemilihan Kendaraan Roda Dua',
-  description: 'Sistem Pendukung Keputusan Pemilihan Kendaraan Roda Dua Honda menggunakan metode SAW',
+  description: 'Sistem Pendukung Keputusan Pemilihan Kendaraan Roda Dua menggunakan metode SAW',
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

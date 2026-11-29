@@ -199,8 +199,8 @@ export default function DataPage() {
     <>
       <div className="page-hero">
         <div className="hero-badge">Dataset</div>
-        <h1>Data Motor Honda</h1>
-        <p>{motors.length} alternatif kendaraan roda dua Honda dengan spesifikasi Harga, Kapasitas Tangki, dan Volume Silinder (CC).</p>
+        <h1>Data Motor</h1>
+        <p>{motors.length} alternatif kendaraan roda dua dengan spesifikasi Harga, Kapasitas Tangki, dan Volume Silinder (CC).</p>
       </div>
 
       <div className="section" style={{ paddingTop: '2rem' }}>
