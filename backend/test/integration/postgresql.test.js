@@ -22,6 +22,7 @@ test('integrasi API, PostgreSQL, autentikasi, CSRF, dan isolasi motor', { skip: 
   process.env.FORGOT_PASSWORD_RATE_LIMIT_MAX = '3';
   process.env.RESET_PASSWORD_RATE_LIMIT_MAX = '3';
   process.env.PASSWORD_RESET_TTL_MINUTES = '15';
+  process.env.PASSWORD_RESET_POLL_WAIT_MS = '0';
 
   const { pool, closePool } = require('../../db/pool');
   const motorRepository = require('../../repositories/motorRepository');
@@ -484,6 +485,14 @@ test('integrasi API, PostgreSQL, autentikasi, CSRF, dan isolasi motor', { skip: 
     assert.equal(pollDeliveredBody.status, 'delivered');
     assert.equal(pollDeliveredBody.token, undefined);
 
+    const pollInvalid = await fetch(`${baseUrl}/api/auth/password-reset-poll`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ requestToken: 'a'.repeat(64) }),
+    });
+    assert.equal(pollInvalid.status, 200);
+    assert.equal((await pollInvalid.json()).status, 'none');
+
     const adminTokenReset = await passwordResetService.resetPasswordWithToken({
       token: pollApprovedBody.token,
       newPassword: 'admin-token-password',
@@ -492,6 +501,31 @@ test('integrasi API, PostgreSQL, autentikasi, CSRF, dan isolasi motor', { skip: 
     });
     assert.ok(adminTokenReset);
     assert.equal(await passwordResetRepository.findValidByTokenHash(hashToken(pollApprovedBody.token)), null);
+
+    const expiredReset = await passwordResetService.requestReset(
+      { username: 'user_one', ip: null, userAgent: null },
+      { issueToken: false },
+    );
+    await pool.query(
+      `UPDATE password_reset_requests
+       SET requested_at = CURRENT_TIMESTAMP - INTERVAL '25 hours'
+       WHERE user_id = $1 AND status = 'pending'`,
+      [userOne.id],
+    );
+
+    const approveExpired = await fetch(`${baseUrl}/api/users/${userOne.id}/password-reset-approve`, {
+      method: 'POST',
+      headers: authHeaders,
+    });
+    assert.equal(approveExpired.status, 404);
+
+    const pollExpired = await fetch(`${baseUrl}/api/auth/password-reset-poll`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ requestToken: expiredReset.requestToken }),
+    });
+    assert.equal(pollExpired.status, 200);
+    assert.equal((await pollExpired.json()).status, 'none');
 
     const rateLimitedForgot = await fetch(`${baseUrl}/api/auth/forgot-password`, {
       method: 'POST',

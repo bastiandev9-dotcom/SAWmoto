@@ -115,7 +115,7 @@ export interface PasswordResetRequest {
 }
 
 export interface PasswordResetPollResponse {
-  status: 'waiting' | 'approved' | 'delivered';
+  status: 'none' | 'waiting' | 'approved' | 'delivered';
   token?: string;
   expiresAt?: string;
 }

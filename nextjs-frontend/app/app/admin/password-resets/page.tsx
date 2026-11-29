@@ -40,7 +40,7 @@ export default function PasswordResetsPage() {
     try {
       await approvePasswordReset(request.userId);
       await load();
-      showToast('Disetujui. User akan menerima token di halaman tunggu.', 'success');
+      showToast('Disetujui. Token dibuat saat user kembali ke halaman lupa password.', 'success');
     } catch (error) {
       showToast(error instanceof Error ? error.message : 'Gagal menyetujui permintaan', 'error');
     } finally {
@@ -71,7 +71,7 @@ export default function PasswordResetsPage() {
       <div className="page-hero">
         <div className="hero-badge">Admin</div>
         <h1>Permintaan Reset Password</h1>
-        <p>Setujui permintaan user. Token akan dikirim otomatis ke halaman tunggu user dan berlaku 10 menit.</p>
+        <p>Setujui permintaan user. Request berlaku 24 jam; user boleh menutup halaman dan token dibuat saat kembali.</p>
       </div>
 
       <div className="section" style={{ paddingTop: '2rem' }}>
@@ -126,11 +126,11 @@ export default function PasswordResetsPage() {
         <div className="card" style={{ marginTop: '1.5rem' }}>
           <div className="card-title">Catatan</div>
           <p style={{ color: 'var(--text-muted)', fontSize: '0.86rem' }}>
-            User harus tetap membuka halaman tunggu sampai disetujui. Jika halaman sudah ditutup, minta user
-            mengirim permintaan ulang atau reset password lewat CLI admin.
+            User tidak perlu menunggu di halaman. Request tersimpan 24 jam di browser; setelah disetujui, token
+            dibuat saat user kembali. Jika lewat 24 jam, user harus mengirim permintaan baru.
           </p>
           <p style={{ color: 'var(--text-muted)', fontSize: '0.86rem', marginTop: '0.5rem' }}>
-            “Setujui Ulang” akan membatalkan token yang belum dipakai dan membuat token baru saat user melakukan polling.
+            “Setujui Ulang” akan membatalkan token yang belum dipakai dan membuat token baru saat user kembali.
           </p>
         </div>
       </div>

@@ -152,12 +152,13 @@ Ada dua mode:
    - `POST /api/auth/reset-password` menerima `{ token, newPassword }`; token sekali pakai dan kedaluwarsa 15 menit.
    - Aktif otomatis saat `NODE_ENV !== production` atau `SHOW_RESET_TOKEN=true`.
 
-2. **Halaman tunggu + polling (production)**
+2. **Request persisten + polling (production)**
    - Jika `SHOW_RESET_TOKEN=false`, `POST /api/auth/forgot-password` membuat request + `requestToken` (disimpan sebagai hash), tanpa mengembalikan `resetToken`.
-   - User tetap di halaman tunggu; frontend polling `POST /api/auth/password-reset-poll`.
-   - Admin membuka `/app/admin/password-resets` dan menyetujui request melalui `POST /api/users/:id/password-reset-approve`.
-   - Pada polling berikutnya, backend membuat token reset sekali pakai (berlaku 10 menit) dan mengirimkannya ke tab user. Frontend langsung mengarahkan ke `/public/reset-password`.
-   - Setelah reset, semua session lama dicabut. Jika tab user ditutup sebelum disetujui, admin memakai fallback CLI di bawah.
+   - Request dan token reset berlaku 24 jam serta disimpan di `localStorage` browser user; user boleh menutup halaman.
+   - Saat halaman terbuka, frontend memakai long polling `POST /api/auth/password-reset-poll` (maksimal 10 detik per request) dan berhenti saat tab hidden.
+   - Admin membuka `/app/admin/password-resets` dan menyetujui request melalui `POST /api/users/:id/password-reset-approve` kapan pun dalam 24 jam.
+   - Saat user kembali setelah disetujui, backend membuat token reset sekali pakai dan frontend langsung mengarahkan ke `/public/reset-password`.
+   - Setelah reset, semua session lama dicabut. Jika request lewat 24 jam, user harus meminta ulang; admin tetap dapat memakai fallback CLI di bawah.
 
 Rate limit default:
 - `3` permintaan forgot-password per 15 menit per IP.

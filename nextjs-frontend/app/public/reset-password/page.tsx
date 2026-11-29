@@ -6,6 +6,12 @@ import { useRouter } from 'next/navigation';
 import AuthShell from '@/components/AuthShell';
 import { useToast } from '@/components/Toast';
 import { resetPassword } from '@/lib/api';
+import {
+  clearResetRequest,
+  clearResetToken,
+  loadResetToken,
+  saveResetToken,
+} from '@/lib/passwordResetStorage';
 
 export default function ResetPasswordPage() {
   const router = useRouter();
@@ -19,10 +25,22 @@ export default function ResetPasswordPage() {
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
-    const value = params.get('token');
-    const expiry = params.get('expiresAt');
-    if (value) setToken(value);
-    if (expiry) setExpiresAt(expiry);
+    const urlToken = params.get('token');
+    const urlExpiry = params.get('expiresAt');
+
+    if (urlToken) {
+      const expiry = urlExpiry || new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
+      setToken(urlToken);
+      setExpiresAt(expiry);
+      saveResetToken(urlToken, expiry);
+      return;
+    }
+
+    const stored = loadResetToken();
+    if (stored) {
+      setToken(stored.token);
+      setExpiresAt(new Date(stored.expiresAt).toISOString());
+    }
   }, []);
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
@@ -45,6 +63,8 @@ export default function ResetPasswordPage() {
     setSubmitting(true);
     try {
       await resetPassword(token.trim(), password);
+      clearResetToken();
+      clearResetRequest();
       showToast('Password berhasil direset. Silakan login.', 'success');
       router.replace('/public/login');
     } catch (resetError) {

@@ -62,12 +62,13 @@ async function approveResetRequest({ userId }) {
 
 async function pollResetRequest({ requestToken }) {
   if (typeof requestToken !== 'string' || !TOKEN_PATTERN.test(requestToken)) {
-    return { status: 'waiting' };
+    return { status: 'none' };
   }
 
   const requestSecretHash = hashToken(requestToken);
   const request = await passwordResetRepository.findPendingBySecretHash(requestSecretHash);
-  if (!request || !request.approved_at) return { status: 'waiting' };
+  if (!request) return { status: 'none' };
+  if (!request.approved_at) return { status: 'waiting' };
   if (request.token_hash) return { status: 'delivered' };
 
   const token = generateToken();

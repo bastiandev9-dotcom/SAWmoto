@@ -5,10 +5,16 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import AuthShell from '@/components/AuthShell';
 import { forgotPassword, pollPasswordReset } from '@/lib/api';
+import {
+  clearResetRequest,
+  clearResetToken,
+  loadResetRequest,
+  loadResetToken,
+  saveResetRequest,
+  saveResetToken,
+} from '@/lib/passwordResetStorage';
 
 const USERNAME_PATTERN = /^[a-z0-9_]{3,32}$/;
-const WAIT_KEY = 'sawmoto:reset-wait';
-const WAIT_TTL_MS = 30 * 60 * 1000;
 
 export default function ForgotPasswordPage() {
   const router = useRouter();
@@ -22,35 +28,46 @@ export default function ForgotPasswordPage() {
   const [error, setError] = useState('');
 
   useEffect(() => {
-    const saved = sessionStorage.getItem(WAIT_KEY);
-    if (!saved) return;
-    try {
-      const parsed = JSON.parse(saved) as { requestToken?: string; username?: string; startedAt?: number };
-      if (!parsed.requestToken || !parsed.startedAt || Date.now() - parsed.startedAt > WAIT_TTL_MS) {
-        sessionStorage.removeItem(WAIT_KEY);
-        return;
-      }
-      setRequestToken(parsed.requestToken);
-      setUsername(parsed.username || '');
-      setWaiting(true);
-    } catch {
-      sessionStorage.removeItem(WAIT_KEY);
+    const storedToken = loadResetToken();
+    if (storedToken) {
+      const params = new URLSearchParams({ token: storedToken.token });
+      params.set('expiresAt', new Date(storedToken.expiresAt).toISOString());
+      router.replace(`/public/reset-password?${params.toString()}`);
+      return;
     }
-  }, []);
+
+    const storedRequest = loadResetRequest();
+    if (storedRequest) {
+      setUsername(storedRequest.username);
+      setRequestToken(storedRequest.requestToken);
+      setWaiting(true);
+    }
+  }, [router]);
 
   useEffect(() => {
     if (!waiting || !requestToken) return;
 
     let cancelled = false;
+    let inFlight = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
 
     const poll = async () => {
+      if (cancelled || inFlight) return;
+
+      if (document.visibilityState === 'hidden') {
+        timer = setTimeout(poll, 1000);
+        return;
+      }
+
+      inFlight = true;
       try {
         const result = await pollPasswordReset(requestToken);
         if (cancelled) return;
 
         if (result.status === 'approved' && result.token) {
-          sessionStorage.removeItem(WAIT_KEY);
+          saveResetToken(result.token, result.expiresAt || new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(), username);
+          clearResetRequest();
+          setWaiting(false);
           const params = new URLSearchParams({ token: result.token });
           if (result.expiresAt) params.set('expiresAt', result.expiresAt);
           router.replace(`/public/reset-password?${params.toString()}`);
@@ -58,29 +75,54 @@ export default function ForgotPasswordPage() {
         }
 
         if (result.status === 'delivered') {
-          sessionStorage.removeItem(WAIT_KEY);
+          const storedToken = loadResetToken();
+          if (storedToken) {
+            const params = new URLSearchParams({ token: storedToken.token });
+            params.set('expiresAt', new Date(storedToken.expiresAt).toISOString());
+            router.replace(`/public/reset-password?${params.toString()}`);
+            return;
+          }
+          clearResetRequest();
           setWaiting(false);
           setRequestToken('');
-          setMessage('Token sudah dibuat, tetapi halaman ini tidak menerimanya. Silakan minta reset ulang.');
+          setMessage('Token sudah dibuat, tetapi tidak tersimpan di browser ini. Silakan minta reset ulang.');
           return;
         }
-      } catch {
-        // Tetap polling; gangguan jaringan sementara tidak menghentikan proses.
-      }
 
-      if (!cancelled) timer = setTimeout(poll, 5000);
+        if (result.status === 'none') {
+          clearResetRequest();
+          setWaiting(false);
+          setRequestToken('');
+          setMessage('Permintaan reset tidak ditemukan atau sudah kedaluwarsa. Silakan kirim permintaan baru.');
+          return;
+        }
+
+        timer = setTimeout(poll, 300);
+      } catch {
+        if (!cancelled) timer = setTimeout(poll, 3000);
+      } finally {
+        inFlight = false;
+      }
     };
 
+    const onVisibilityChange = () => {
+      if (document.visibilityState !== 'visible' || cancelled || inFlight) return;
+      if (timer) clearTimeout(timer);
+      poll();
+    };
+
+    document.addEventListener('visibilitychange', onVisibilityChange);
     poll();
 
     return () => {
       cancelled = true;
       if (timer) clearTimeout(timer);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
     };
-  }, [waiting, requestToken, router]);
+  }, [waiting, requestToken, username, router]);
 
   const cancelWaiting = () => {
-    sessionStorage.removeItem(WAIT_KEY);
+    clearResetRequest();
     setWaiting(false);
     setRequestToken('');
     setMessage('');
@@ -95,7 +137,8 @@ export default function ForgotPasswordPage() {
     setExpiresAt('');
     setRequestToken('');
     setWaiting(false);
-    sessionStorage.removeItem(WAIT_KEY);
+    clearResetRequest();
+    clearResetToken();
 
     const normalizedUsername = username.trim().toLowerCase();
     if (!USERNAME_PATTERN.test(normalizedUsername)) {
@@ -109,19 +152,17 @@ export default function ForgotPasswordPage() {
       setMessage(result.message);
 
       if (result.resetToken) {
+        const tokenExpiry = result.expiresAt || new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
+        saveResetToken(result.resetToken, tokenExpiry, normalizedUsername);
         setResetToken(result.resetToken);
-        setExpiresAt(result.expiresAt || '');
+        setExpiresAt(tokenExpiry);
         return;
       }
 
       if (result.requestToken) {
+        saveResetRequest(result.requestToken, normalizedUsername);
         setRequestToken(result.requestToken);
         setWaiting(true);
-        sessionStorage.setItem(WAIT_KEY, JSON.stringify({
-          requestToken: result.requestToken,
-          username: normalizedUsername,
-          startedAt: Date.now(),
-        }));
       }
     } catch (requestError) {
       setError(requestError instanceof Error ? requestError.message : 'Gagal mengirim permintaan reset');
@@ -134,7 +175,7 @@ export default function ForgotPasswordPage() {
     <AuthShell
       badge="Pemulihan Akun"
       title="Lupa Password"
-      subtitle="Masukkan username Anda. Admin akan menyetujui permintaan dan token dikirim otomatis ke halaman ini."
+      subtitle="Masukkan username Anda. Permintaan disimpan 24 jam; admin dapat menyetujui kapan saja dan token dibuat saat Anda kembali."
       footer={(
         <>
           Ingat password? <Link href="/public/login">Kembali ke login</Link>
@@ -143,10 +184,10 @@ export default function ForgotPasswordPage() {
     >
       {waiting ? (
         <div className="auth-closed">
-          <p className="auth-success" role="status">Permintaan reset sudah dikirim.</p>
+          <p className="auth-success" role="status">Permintaan reset sudah disimpan.</p>
           <p className="auth-note">
-            Menunggu admin menyetujui permintaan{username ? ` untuk ${username}` : ''}. Jangan tutup halaman ini;
-            token akan diterima otomatis di sini.
+            Menunggu admin menyetujui{username ? ` untuk ${username}` : ''}. Anda boleh menutup halaman ini;
+            status akan dilanjutkan saat Anda kembali dalam 24 jam.
           </p>
           <button type="button" onClick={cancelWaiting} className="btn-secondary" style={{ cursor: 'pointer' }}>
             Batalkan
@@ -168,16 +209,24 @@ export default function ForgotPasswordPage() {
                 )}
               </div>
               <p className="auth-note">
-                Token hanya dapat dipakai satu kali. Jangan bagikan token ini kepada siapa pun.
+                Token tersimpan di browser ini dan hanya dapat dipakai satu kali.
               </p>
-              <Link href={`/public/reset-password?token=${encodeURIComponent(resetToken)}`} className="btn-primary">
+              <Link href={`/public/reset-password?token=${encodeURIComponent(resetToken)}&expiresAt=${encodeURIComponent(expiresAt)}`} className="btn-primary">
                 Lanjut Reset Password
               </Link>
             </>
           ) : (
-            <p className="auth-note">
-              Hubungi admin untuk menyetujui permintaan reset Anda.
-            </p>
+            <button
+              type="button"
+              className="btn-primary"
+              style={{ cursor: 'pointer' }}
+              onClick={() => {
+                setMessage('');
+                setError('');
+              }}
+            >
+              Kirim Permintaan Lagi
+            </button>
           )}
 
           <Link href="/public/login" className="btn-secondary" style={{ textAlign: 'center' }}>Ke Halaman Login</Link>
