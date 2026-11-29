@@ -276,6 +276,8 @@ body > * { position: relative; z-index: 1; }
 
 /* ===== TABLE ===== */
 .table-container { overflow-x: auto; border-radius: var(--radius); border: 1px solid var(--border); }
+.table-container.scroll-y { overflow-y: auto; overscroll-behavior: contain; }
+.table-container.scroll-y thead th { position: sticky; top: 0; z-index: 1; }
 .table-scroll-shell { position: relative; }
 .table-fade {
   position: absolute;
@@ -300,6 +302,12 @@ body > * { position: relative; z-index: 1; }
 }
 .table-scroll-hint {
   display: none;
+  margin-top: 0.45rem;
+  text-align: center;
+  color: var(--text-muted);
+  font-size: 0.72rem;
+}
+.table-scroll-note {
   margin-top: 0.45rem;
   text-align: center;
   color: var(--text-muted);
