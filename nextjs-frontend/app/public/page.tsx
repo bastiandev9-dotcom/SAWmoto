@@ -37,7 +37,7 @@ export default function HomePage() {
         <div className="hero-content">
           <div className="hero-badge">Sistem Pendukung Keputusan</div>
           <h1 className="hero-title">Temukan Motor<br /><span className="accent glitch" data-text="Terbaik">Terbaik</span> Untukmu</h1>
-          <p className="hero-sub">Menggunakan metode <strong>Simple Additive Weighting (SAW)</strong> untuk merekomendasikan kendaraan roda dua Honda berdasarkan Harga, Kapasitas Tangki, dan Volume Silinder (CC).</p>
+          <p className="hero-sub">Menggunakan metode <strong>Simple Additive Weighting (SAW)</strong> untuk merekomendasikan kendaraan roda dua berdasarkan Harga, Kapasitas Tangki, dan Volume Silinder (CC).</p>
           <div className="hero-buttons">
             <Link href={user ? '/app/data' : '/public/login'} className="btn-primary">
               {user ? 'Buka Data Motor' : 'Masuk'} <RxDoubleArrowRight size={20} />
@@ -64,7 +64,7 @@ export default function HomePage() {
           <div className="feat-card" data-reveal="up">
             <div className="feat-icon"><FaMotorcycle /></div>
             <h3>Data Motor</h3>
-            <p>Lihat tabel lengkap motor Honda beserta spesifikasi harga, tangki, dan CC.</p>
+            <p>Lihat tabel lengkap motor beserta spesifikasi harga, tangki, dan CC.</p>
             <Link href={authHref('/app/data')} className="feat-link">{user ? 'Buka' : 'Login untuk buka'} <RxDoubleArrowRight size={19}/></Link>
           </div>
           <div className="feat-card highlight" data-reveal="up">

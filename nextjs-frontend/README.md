@@ -93,7 +93,7 @@ npm start
 - `/app` diarahkan ke `/app/data`
 
 ### Data Motor (/app/data)
-- Tabel data motor Honda
+- Tabel data motor
 - Filter tipe, pencarian, dan sorting
 - User dapat melihat dan menambah motor
 - Admin dapat mengubah dan menghapus data

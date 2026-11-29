@@ -1,6 +1,6 @@
 # SAWmoto
 
-Sistem pendukung keputusan pemilihan motor Honda menggunakan metode SAW (Simple Additive Weighting).
+Sistem pendukung keputusan pemilihan motor menggunakan metode SAW (Simple Additive Weighting).
 
 **Stack:** Express + PostgreSQL 17 (backend), Next.js 16 + TypeScript (frontend).
 
